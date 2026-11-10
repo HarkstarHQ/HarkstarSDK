@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "malformed_gzip",
+    "details": {},
+    "message": "The request body is declared gzip but does not decompress."
+  }
+}

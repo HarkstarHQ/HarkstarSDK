@@ -1,0 +1,17 @@
+{
+  "accepted": 0,
+  "duplicates": 0,
+  "rejected": 1,
+  "results": [
+    {
+      "errors": {
+        "user_hash": [
+          "this project requires identity verification: an event with a user_id needs the user_hash your server computes for that user"
+        ]
+      },
+      "index": 0,
+      "status": "rejected"
+    }
+  ],
+  "sampled_out": 0
+}

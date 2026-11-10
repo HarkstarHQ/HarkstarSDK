@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "malformed_json",
+    "details": {},
+    "message": "The request body is not valid JSON."
+  }
+}

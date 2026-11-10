@@ -1,0 +1,17 @@
+{
+  "accepted": 0,
+  "duplicates": 0,
+  "rejected": 1,
+  "results": [
+    {
+      "errors": {
+        "event": [
+          "is required for track and screen events"
+        ]
+      },
+      "index": 0,
+      "status": "rejected"
+    }
+  ],
+  "sampled_out": 0
+}

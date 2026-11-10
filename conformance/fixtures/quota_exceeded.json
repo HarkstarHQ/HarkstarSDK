@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "quota_exceeded",
+    "details": {
+      "quota": 500000,
+      "used": 10000000
+    },
+    "message": "This project's monthly event quota is exhausted."
+  }
+}

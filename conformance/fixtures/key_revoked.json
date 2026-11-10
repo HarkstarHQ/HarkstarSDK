@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "key_revoked",
+    "details": {},
+    "message": "That API key has been revoked."
+  }
+}

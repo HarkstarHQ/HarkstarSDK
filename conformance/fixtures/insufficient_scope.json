@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "insufficient_scope",
+    "details": {},
+    "message": "This key lacks the required scope."
+  }
+}

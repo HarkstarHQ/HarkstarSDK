@@ -1,0 +1,74 @@
+{
+  "accepted": {
+    "retry_after": null,
+    "status": 202
+  },
+  "all_rejected": {
+    "retry_after": null,
+    "status": 422
+  },
+  "duplicate": {
+    "retry_after": null,
+    "status": 202
+  },
+  "ingest_disabled": {
+    "retry_after": "60",
+    "status": 503
+  },
+  "insufficient_scope": {
+    "retry_after": null,
+    "status": 403
+  },
+  "invalid_credentials": {
+    "retry_after": null,
+    "status": 401
+  },
+  "key_expired": {
+    "retry_after": null,
+    "status": 401
+  },
+  "key_revoked": {
+    "retry_after": null,
+    "status": 401
+  },
+  "malformed_batch": {
+    "retry_after": null,
+    "status": 400
+  },
+  "malformed_gzip": {
+    "retry_after": null,
+    "status": 400
+  },
+  "malformed_json": {
+    "retry_after": null,
+    "status": 400
+  },
+  "partly_rejected": {
+    "retry_after": null,
+    "status": 202
+  },
+  "payload_too_large": {
+    "retry_after": null,
+    "status": 413
+  },
+  "project_suspended": {
+    "retry_after": null,
+    "status": 403
+  },
+  "quota_exceeded": {
+    "retry_after": null,
+    "status": 402
+  },
+  "rate_limited": {
+    "retry_after": "1",
+    "status": 429
+  },
+  "unsupported_content_encoding": {
+    "retry_after": null,
+    "status": 415
+  },
+  "user_hash_rejected": {
+    "retry_after": null,
+    "status": 422
+  }
+}

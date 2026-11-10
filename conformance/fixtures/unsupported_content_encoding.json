@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "unsupported_content_encoding",
+    "details": {},
+    "message": "Send the body uncompressed or with gzip."
+  }
+}

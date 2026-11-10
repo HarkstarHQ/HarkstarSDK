@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "malformed_batch",
+    "details": {},
+    "message": "Expected a `batch` array of events."
+  }
+}

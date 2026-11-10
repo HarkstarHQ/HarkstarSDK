@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "ingest_disabled",
+    "details": {
+      "retry_after": 60
+    },
+    "message": "Event ingestion is temporarily paused. Please retry."
+  }
+}

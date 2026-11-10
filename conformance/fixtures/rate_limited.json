@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "rate_limited",
+    "details": {
+      "retry_after": 1
+    },
+    "message": "Too many events. Retry in 1s."
+  }
+}

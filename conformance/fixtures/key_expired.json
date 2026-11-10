@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "key_expired",
+    "details": {},
+    "message": "That API key has expired."
+  }
+}

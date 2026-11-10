@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "payload_too_large",
+    "details": {},
+    "message": "The request body is larger than this endpoint accepts."
+  }
+}
