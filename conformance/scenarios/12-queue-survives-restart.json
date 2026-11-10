@@ -1,0 +1,41 @@
+{
+  "title": "A queued event survives the app being killed, with its original time",
+  "config": {
+    "flushInterval": 3600
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "advance": 100
+    },
+    {
+      "restart": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a",
+            "timestamp": "<at:+0>"
+          },
+          {
+            "type": "identify",
+            "timestamp": "<at:+100>"
+          }
+        ]
+      }
+    ]
+  }
+}

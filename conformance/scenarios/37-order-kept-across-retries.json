@@ -1,0 +1,66 @@
+{
+  "title": "Events are delivered in order across a failed batch and its retry",
+  "config": {
+    "flushAt": 1000
+  },
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 503,
+        "headers": {
+          "retry-after": "5"
+        },
+        "body": "fixture:ingest_disabled"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track_many": {
+        "count": 150
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "expect_request_within": 7
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "count": 100,
+        "events": [
+          {
+            "properties": {
+              "n": 0
+            }
+          },
+          "<...>"
+        ]
+      },
+      {
+        "same_messages_as": 1
+      },
+      {
+        "count": 50,
+        "events": [
+          {
+            "properties": {
+              "n": 100
+            }
+          },
+          "<...>"
+        ]
+      }
+    ]
+  }
+}

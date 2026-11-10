@@ -1,0 +1,115 @@
+{
+  "title": "After a success, the next failure backs off from 1 second again",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 500,
+        "body": {
+          "error": {
+            "code": "internal_error",
+            "message": "internal_error",
+            "details": {}
+          }
+        }
+      },
+      {
+        "status": 500,
+        "body": {
+          "error": {
+            "code": "internal_error",
+            "message": "internal_error",
+            "details": {}
+          }
+        }
+      },
+      {
+        "status": 500,
+        "body": {
+          "error": {
+            "code": "internal_error",
+            "message": "internal_error",
+            "details": {}
+          }
+        }
+      },
+      "accept",
+      {
+        "status": 500,
+        "body": {
+          "error": {
+            "code": "internal_error",
+            "message": "internal_error",
+            "details": {}
+          }
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "expect_request_within": 2
+    },
+    {
+      "expect_request_within": 3
+    },
+    {
+      "expect_request_within": 6
+    },
+    {
+      "track": {
+        "event": "b"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "expect_request_within": 2
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          }
+        ]
+      },
+      {
+        "same_messages_as": 1
+      },
+      {
+        "same_messages_as": 1
+      },
+      {
+        "same_messages_as": 1
+      },
+      {
+        "events": [
+          {
+            "event": "b"
+          }
+        ]
+      },
+      {
+        "same_messages_as": 5
+      }
+    ]
+  }
+}

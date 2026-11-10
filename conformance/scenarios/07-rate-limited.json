@@ -1,0 +1,54 @@
+{
+  "title": "A 429 waits at least as long as Retry-After says, plus up to 20%",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 429,
+        "headers": {
+          "retry-after": "30"
+        },
+        "body": "fixture:rate_limited"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "advance": 29
+    },
+    {
+      "assert_requests": 2
+    },
+    {
+      "expect_request_within": 7
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          }
+        ]
+      },
+      {
+        "same_messages_as": 1
+      }
+    ]
+  }
+}

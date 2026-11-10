@@ -1,0 +1,80 @@
+{
+  "title": "After 30 minutes away, a cold start is a new session and ends the campaign",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "notification_opened": {
+        "data": {
+          "campaign_id": "cmp_1",
+          "deeplink": "app://sale?campaign_id=cmp_1"
+        },
+        "message_id": "0:1700000000%m1"
+      }
+    },
+    {
+      "background": {}
+    },
+    {
+      "advance": 1800
+    },
+    {
+      "restart": {}
+    },
+    {
+      "track": {
+        "event": "later"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>",
+            "context": {
+              "platform": "<platform>",
+              "session_id": "<capture:session>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "$notification_opened"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "session_id": "<ne:session>",
+              "campaign_id": "<absent>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "later",
+            "context": {
+              "session_id": "<ne:session>",
+              "campaign_id": "<absent>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

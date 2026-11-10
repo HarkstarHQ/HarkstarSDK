@@ -1,0 +1,67 @@
+{
+  "title": "identify for the same user without a hash keeps the one it has",
+  "server": {
+    "identity_verification": true
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "identify": {
+        "user_id": "user_1",
+        "user_hash": "valid"
+      }
+    },
+    {
+      "identify": {
+        "user_id": "user_1",
+        "traits": {
+          "plan": "pro"
+        }
+      }
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_hash": "<capture:hash>"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "traits": {
+              "plan": "pro"
+            },
+            "user_hash": "<eq:hash>"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "a",
+            "user_hash": "<eq:hash>"
+          }
+        ]
+      }
+    ]
+  }
+}

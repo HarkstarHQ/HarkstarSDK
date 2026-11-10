@@ -1,0 +1,57 @@
+{
+  "title": "A 400 drops the batch, not retried",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 400,
+        "body": "fixture:malformed_batch"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "advance": 600
+    },
+    {
+      "track": {
+        "event": "b"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "b"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "title": "A launch in the background sends nothing; the start is the first foreground, with the session clock intact",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "notification_opened": {
+        "data": {
+          "campaign_id": "cmp_1",
+          "deeplink": "app://sale?campaign_id=cmp_1"
+        },
+        "message_id": "0:1700000000%m1"
+      }
+    },
+    {
+      "background": {}
+    },
+    {
+      "advance": 1800
+    },
+    {
+      "launch_in_background": {}
+    },
+    {
+      "advance": 10
+    },
+    {
+      "assert_requests": 2
+    },
+    {
+      "foreground": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>",
+            "context": {
+              "platform": "<platform>",
+              "session_id": "<capture:session>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "$notification_opened"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "session_id": "<ne:session>",
+              "campaign_id": "<absent>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

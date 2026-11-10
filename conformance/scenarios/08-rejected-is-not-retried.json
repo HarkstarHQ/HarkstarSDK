@@ -1,0 +1,57 @@
+{
+  "title": "A batch the server rejected is dropped, not sent again",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 422,
+        "body": "fixture:all_rejected"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "bad"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "advance": 600
+    },
+    {
+      "track": {
+        "event": "good"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "bad"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "good"
+          }
+        ]
+      }
+    ]
+  }
+}

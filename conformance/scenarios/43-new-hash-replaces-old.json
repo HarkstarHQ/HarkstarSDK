@@ -1,0 +1,57 @@
+{
+  "title": "A new user_hash for the same user replaces the stored one",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "identify": {
+        "user_id": "user_1",
+        "user_hash": "h1"
+      }
+    },
+    {
+      "identify": {
+        "user_id": "user_1",
+        "user_hash": "h2"
+      }
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "user_hash": "h1"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "user_hash": "h2"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "a",
+            "user_hash": "h2"
+          }
+        ]
+      }
+    ]
+  }
+}

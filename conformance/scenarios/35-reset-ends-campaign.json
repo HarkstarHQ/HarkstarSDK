@@ -1,0 +1,73 @@
+{
+  "title": "reset() ends the active campaign",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "notification_opened": {
+        "data": {
+          "campaign_id": "cmp_1",
+          "deeplink": "app://sale?campaign_id=cmp_1"
+        },
+        "message_id": "0:1700000000%m1"
+      }
+    },
+    {
+      "reset": {}
+    },
+    {
+      "track": {
+        "event": "after"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>",
+            "context": {
+              "platform": "<platform>",
+              "session_id": "<capture:session>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "$notification_opened"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "anonymous_id": "<ne:anon>",
+            "context": {
+              "campaign_id": "<absent>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "after",
+            "context": {
+              "campaign_id": "<absent>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

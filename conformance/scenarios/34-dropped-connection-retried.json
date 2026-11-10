@@ -1,0 +1,42 @@
+{
+  "title": "A connection that closes with no answer is retried with the same events",
+  "server": {
+    "responses": [
+      "accept",
+      "drop"
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "expect_request_within": 2
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          }
+        ]
+      },
+      {
+        "same_messages_as": 1
+      }
+    ]
+  }
+}

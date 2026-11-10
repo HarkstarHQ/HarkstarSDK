@@ -1,0 +1,58 @@
+{
+  "title": "An event sent late carries the time it was tracked, not the time it was sent",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 503,
+        "headers": {
+          "retry-after": "300"
+        },
+        "body": "fixture:ingest_disabled"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "advance": 5
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "expect_request_within": 361
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a",
+            "timestamp": "<at:+5>"
+          }
+        ]
+      },
+      {
+        "same_messages_as": 1,
+        "events": [
+          {
+            "event": "a",
+            "timestamp": "<at:+5>"
+          }
+        ]
+      }
+    ]
+  }
+}

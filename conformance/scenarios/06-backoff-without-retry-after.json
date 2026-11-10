@@ -1,0 +1,76 @@
+{
+  "title": "Without Retry-After, a failure is retried with backoff",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 500,
+        "body": {
+          "error": {
+            "code": "internal_error",
+            "message": "Internal Server Error",
+            "details": {}
+          }
+        }
+      },
+      {
+        "status": 500,
+        "body": {
+          "error": {
+            "code": "internal_error",
+            "message": "Internal Server Error",
+            "details": {}
+          }
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "assert_requests": 2
+    },
+    {
+      "advance": 2
+    },
+    {
+      "assert_requests": 3
+    },
+    {
+      "advance": 3
+    },
+    {
+      "assert_requests": 4
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          }
+        ]
+      },
+      {
+        "same_messages_as": 1
+      },
+      {
+        "same_messages_as": 1
+      }
+    ]
+  }
+}

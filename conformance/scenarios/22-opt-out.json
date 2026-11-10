@@ -1,0 +1,62 @@
+{
+  "title": "Opting out discards the queue and sends nothing, across restarts; opting in reports the device again",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "before"
+      }
+    },
+    {
+      "opt_out": {}
+    },
+    {
+      "track": {
+        "event": "while_out"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "restart": {}
+    },
+    {
+      "assert_requests": 1
+    },
+    {
+      "opt_in": {}
+    },
+    {
+      "track": {
+        "event": "after"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "type": "identify"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "after"
+          }
+        ]
+      }
+    ]
+  }
+}

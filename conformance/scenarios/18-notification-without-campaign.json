@@ -1,0 +1,54 @@
+{
+  "title": "A notification with no campaign sends nothing and tags nothing",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "notification_opened": {
+        "data": {
+          "deeplink": "app://receipt"
+        },
+        "message_id": "0:1700000000%m2"
+      }
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>",
+            "message_id": "<uuid>",
+            "timestamp": "<at:+0>",
+            "context": {
+              "platform": "<platform>",
+              "session_id": "<capture:session>",
+              "push_token": "<absent>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "a",
+            "context": {
+              "campaign_id": "<absent>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

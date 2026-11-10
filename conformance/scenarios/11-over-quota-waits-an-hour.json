@@ -1,0 +1,63 @@
+{
+  "title": "A 402 keeps the queue and tries again an hour later",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 402,
+        "body": "fixture:quota_exceeded"
+      }
+    ]
+  },
+  "config": {
+    "flushInterval": 10
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "advance": 3599
+    },
+    {
+      "flush": {}
+    },
+    {
+      "assert_requests": 2
+    },
+    {
+      "advance": 1
+    },
+    {
+      "flush": {}
+    },
+    {
+      "assert_requests": 3
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          }
+        ]
+      },
+      {
+        "same_messages_as": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "title": "A 413 splits the batch in half and sends each half",
+  "config": {
+    "flushAt": 1000
+  },
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 413,
+        "body": "fixture:payload_too_large"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track_many": {
+        "count": 50
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "count": 50
+      },
+      {
+        "count": 25,
+        "events": [
+          {
+            "properties": {
+              "n": 0
+            }
+          },
+          "<...>"
+        ]
+      },
+      {
+        "count": 25,
+        "events": [
+          {
+            "properties": {
+              "n": 25
+            }
+          },
+          "<...>"
+        ]
+      }
+    ]
+  }
+}

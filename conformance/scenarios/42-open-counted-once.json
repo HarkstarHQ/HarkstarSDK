@@ -1,0 +1,50 @@
+{
+  "title": "The same notification opened twice is reported once",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "notification_opened": {
+        "data": {
+          "campaign_id": "cmp_1",
+          "deeplink": "app://sale?campaign_id=cmp_1"
+        },
+        "message_id": "0:1700000000%m1"
+      }
+    },
+    {
+      "notification_opened": {
+        "data": {
+          "campaign_id": "cmp_1",
+          "deeplink": "app://sale?campaign_id=cmp_1"
+        },
+        "message_id": "0:1700000000%m1"
+      }
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>",
+            "context": {
+              "platform": "<platform>",
+              "session_id": "<capture:session>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "$notification_opened"
+          }
+        ]
+      }
+    ]
+  }
+}

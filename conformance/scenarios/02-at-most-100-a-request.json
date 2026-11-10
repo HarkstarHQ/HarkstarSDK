@@ -1,0 +1,59 @@
+{
+  "title": "A large queue is sent 100 events at a time, oldest first",
+  "config": {
+    "flushAt": 1000
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track_many": {
+        "count": 250
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "count": 100,
+        "events": [
+          {
+            "properties": {
+              "n": 0
+            }
+          },
+          "<...>"
+        ]
+      },
+      {
+        "count": 100,
+        "events": [
+          {
+            "properties": {
+              "n": 100
+            }
+          },
+          "<...>"
+        ]
+      },
+      {
+        "count": 50,
+        "events": [
+          {
+            "properties": {
+              "n": 200
+            }
+          },
+          "<...>"
+        ]
+      }
+    ]
+  }
+}

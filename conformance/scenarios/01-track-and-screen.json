@@ -1,0 +1,83 @@
+{
+  "title": "An event is sent with everything the contract requires",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "add_to_cart",
+        "properties": {
+          "sku": "X1",
+          "price": 12.5
+        }
+      }
+    },
+    {
+      "screen": {
+        "name": "Cart"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>",
+            "message_id": "<uuid>",
+            "timestamp": "<at:+0>",
+            "context": {
+              "platform": "<platform>",
+              "library": {
+                "name": "<any>",
+                "version": "<any>"
+              },
+              "app_version": "3.1.0",
+              "os_version": "18.1",
+              "device_model": "iPhone16,2",
+              "locale": "bn-BD",
+              "timezone": "Asia/Dhaka",
+              "session_id": "<capture:session>",
+              "campaign_id": "<absent>",
+              "push_token": "<absent>"
+            }
+          }
+        ]
+      },
+      {
+        "compressed": false,
+        "events": [
+          {
+            "type": "track",
+            "event": "add_to_cart",
+            "properties": {
+              "sku": "X1",
+              "price": 12.5
+            },
+            "anonymous_id": "<eq:anon>",
+            "user_id": "<absent>",
+            "message_id": "<uuid>",
+            "timestamp": "<at:+0>",
+            "context": {
+              "session_id": "<eq:session>",
+              "push_token": "<absent>",
+              "campaign_id": "<absent>"
+            }
+          },
+          {
+            "type": "screen",
+            "event": "Cart",
+            "anonymous_id": "<eq:anon>",
+            "message_id": "<uuid>"
+          }
+        ]
+      }
+    ]
+  }
+}

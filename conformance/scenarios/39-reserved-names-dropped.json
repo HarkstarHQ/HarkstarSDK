@@ -1,0 +1,50 @@
+{
+  "title": "An event name starting with $, or over 128 characters, from the app is dropped",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "$custom"
+      }
+    },
+    {
+      "track": {
+        "event": "$notification_opened"
+      }
+    },
+    {
+      "screen": {
+        "name": "$Home"
+      }
+    },
+    {
+      "track": {
+        "event": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "track": {
+        "event": "ok"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "ok"
+          }
+        ]
+      }
+    ]
+  }
+}

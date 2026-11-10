@@ -1,0 +1,95 @@
+{
+  "title": "Opening a notification reports it, and tags what follows until the session ends",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "notification_opened": {
+        "data": {
+          "campaign_id": "cmp_1",
+          "deeplink": "app://sale?campaign_id=cmp_1"
+        },
+        "message_id": "0:1700000000%m1"
+      }
+    },
+    {
+      "track": {
+        "event": "purchase"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "background": {}
+    },
+    {
+      "advance": 1800
+    },
+    {
+      "foreground": {}
+    },
+    {
+      "track": {
+        "event": "later"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>",
+            "message_id": "<uuid>",
+            "timestamp": "<at:+0>",
+            "context": {
+              "platform": "<platform>",
+              "session_id": "<capture:session>",
+              "push_token": "<absent>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "track",
+            "event": "$notification_opened",
+            "context": {
+              "campaign_id": "cmp_1"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "purchase",
+            "context": {
+              "campaign_id": "cmp_1",
+              "session_id": "<eq:session>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "later",
+            "context": {
+              "campaign_id": "<absent>",
+              "session_id": "<ne:session>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

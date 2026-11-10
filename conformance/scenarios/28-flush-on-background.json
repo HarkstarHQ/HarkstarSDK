@@ -1,0 +1,36 @@
+{
+  "title": "Going to the background sends what is queued",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "assert_requests": 1
+    },
+    {
+      "background": {}
+    },
+    {
+      "assert_requests": 2
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          }
+        ]
+      }
+    ]
+  }
+}

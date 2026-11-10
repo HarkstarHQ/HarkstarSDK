@@ -1,0 +1,70 @@
+{
+  "title": "A 401 stops sending for the session, keeps the queue, and sends it after a restart",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 401,
+        "body": "fixture:key_revoked"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "track": {
+        "event": "b"
+      }
+    },
+    {
+      "advance": 120
+    },
+    {
+      "flush": {}
+    },
+    {
+      "assert_requests": 2
+    },
+    {
+      "restart": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "a",
+            "timestamp": "<at:+0>"
+          },
+          {
+            "event": "b"
+          },
+          {
+            "type": "identify"
+          }
+        ]
+      }
+    ]
+  }
+}

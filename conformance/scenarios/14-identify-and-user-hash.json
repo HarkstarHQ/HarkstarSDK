@@ -1,0 +1,64 @@
+{
+  "title": "After identify, every event names the user and carries the user_hash",
+  "server": {
+    "identity_verification": true
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "identify": {
+        "user_id": "user_1",
+        "traits": {
+          "email": "a@example.com"
+        },
+        "user_hash": "valid"
+      }
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "user_1",
+            "user_hash": "<capture:hash>",
+            "traits": {
+              "email": "a@example.com"
+            },
+            "anonymous_id": "<eq:anon>"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "track",
+            "event": "a",
+            "user_id": "user_1",
+            "user_hash": "<eq:hash>"
+          }
+        ]
+      }
+    ]
+  }
+}

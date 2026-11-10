@@ -1,0 +1,61 @@
+{
+  "title": "A retry sends the same events with the same message_ids, no sooner than Retry-After",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 503,
+        "headers": {
+          "retry-after": "60"
+        },
+        "body": "fixture:ingest_disabled"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "advance": 59
+    },
+    {
+      "assert_requests": 2
+    },
+    {
+      "expect_request_within": 13
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a",
+            "timestamp": "<at:+0>"
+          }
+        ]
+      },
+      {
+        "same_messages_as": 1,
+        "events": [
+          {
+            "event": "a",
+            "timestamp": "<at:+0>"
+          }
+        ]
+      }
+    ]
+  }
+}

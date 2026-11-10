@@ -1,0 +1,30 @@
+{
+  "title": "A body over 1 KB is gzip-compressed",
+  "config": {
+    "flushAt": 1000
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track_many": {
+        "count": 30
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "compressed": false
+      },
+      {
+        "compressed": true,
+        "count": 30
+      }
+    ]
+  }
+}

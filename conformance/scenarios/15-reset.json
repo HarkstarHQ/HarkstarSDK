@@ -1,0 +1,111 @@
+{
+  "title": "reset() sends what happened before it, then moves the device and its token to a new anonymous id",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "set_push_token": "tok-1"
+    },
+    {
+      "identify": {
+        "user_id": "user_1"
+      }
+    },
+    {
+      "track": {
+        "event": "before"
+      }
+    },
+    {
+      "reset": {}
+    },
+    {
+      "track": {
+        "event": "after"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>",
+            "message_id": "<uuid>",
+            "timestamp": "<at:+0>",
+            "context": {
+              "platform": "<platform>",
+              "session_id": "<capture:session>",
+              "push_token": "<absent>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<eq:anon>",
+            "context": {
+              "push_token": "tok-1"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "user_1",
+            "anonymous_id": "<eq:anon>",
+            "context": {
+              "push_token": "tok-1"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "before",
+            "user_id": "user_1",
+            "anonymous_id": "<eq:anon>"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "user_hash": "<absent>",
+            "anonymous_id": "<ne:anon>",
+            "context": {
+              "push_token": "tok-1",
+              "session_id": "<ne:session>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "after",
+            "user_id": "<absent>",
+            "anonymous_id": "<ne:anon>",
+            "context": {
+              "push_token": "<absent>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

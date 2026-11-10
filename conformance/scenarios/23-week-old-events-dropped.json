@@ -1,0 +1,52 @@
+{
+  "title": "An event that could not be sent for 7 days is dropped, not sent",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 401,
+        "body": "fixture:key_revoked"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "old"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "advance": 700000
+    },
+    {
+      "restart": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "old"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify"
+          }
+        ]
+      }
+    ]
+  }
+}

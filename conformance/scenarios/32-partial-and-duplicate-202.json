@@ -1,0 +1,76 @@
+{
+  "title": "A 202 with rejections, or with nothing new accepted, still removes the batch",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 202,
+        "body": "fixture:partly_rejected"
+      },
+      {
+        "status": 202,
+        "body": "fixture:duplicate"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "track": {
+        "event": "b"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "advance": 600
+    },
+    {
+      "track": {
+        "event": "c"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "b"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "c"
+          }
+        ]
+      }
+    ]
+  }
+}

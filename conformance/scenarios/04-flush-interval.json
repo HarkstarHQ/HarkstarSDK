@@ -1,0 +1,40 @@
+{
+  "title": "A queued event is sent once flushInterval passes",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "advance": 9
+    },
+    {
+      "assert_requests": 1
+    },
+    {
+      "advance": 1
+    },
+    {
+      "assert_requests": 2
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a",
+            "timestamp": "<at:+0>"
+          }
+        ]
+      }
+    ]
+  }
+}

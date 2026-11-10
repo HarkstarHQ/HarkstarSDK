@@ -1,0 +1,51 @@
+{
+  "title": "A 408 is transient: the same events are sent again",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 408,
+        "body": {
+          "error": {
+            "code": "request_timeout",
+            "message": "request_timeout",
+            "details": {}
+          }
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "expect_request_within": 2
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          }
+        ]
+      },
+      {
+        "same_messages_as": 1
+      }
+    ]
+  }
+}

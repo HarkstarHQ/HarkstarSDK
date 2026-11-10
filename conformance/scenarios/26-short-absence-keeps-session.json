@@ -1,0 +1,108 @@
+{
+  "title": "Under 30 minutes away \u2014 backgrounded, or even killed \u2014 the session and campaign continue",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "notification_opened": {
+        "data": {
+          "campaign_id": "cmp_1",
+          "deeplink": "app://sale?campaign_id=cmp_1"
+        },
+        "message_id": "0:1700000000%m1"
+      }
+    },
+    {
+      "background": {}
+    },
+    {
+      "advance": 600
+    },
+    {
+      "foreground": {}
+    },
+    {
+      "track": {
+        "event": "back"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "background": {}
+    },
+    {
+      "advance": 60
+    },
+    {
+      "restart": {}
+    },
+    {
+      "track": {
+        "event": "relaunched"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>",
+            "context": {
+              "platform": "<platform>",
+              "session_id": "<capture:session>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "$notification_opened"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "back",
+            "context": {
+              "session_id": "<eq:session>",
+              "campaign_id": "cmp_1"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "session_id": "<eq:session>",
+              "campaign_id": "cmp_1"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "relaunched",
+            "context": {
+              "session_id": "<eq:session>",
+              "campaign_id": "cmp_1"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

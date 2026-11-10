@@ -1,0 +1,87 @@
+{
+  "title": "reset() with no connection still signs out; what came before is sent later as who it was",
+  "server": {
+    "responses": [
+      "accept",
+      "accept",
+      {
+        "status": 503,
+        "headers": {
+          "retry-after": "60"
+        },
+        "body": "fixture:ingest_disabled"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "identify": {
+        "user_id": "user_1"
+      }
+    },
+    {
+      "track": {
+        "event": "before"
+      }
+    },
+    {
+      "reset": {}
+    },
+    {
+      "expect_request_within": 73
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>",
+            "context": {
+              "platform": "<platform>",
+              "session_id": "<capture:session>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "user_1"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "before",
+            "user_id": "user_1",
+            "anonymous_id": "<eq:anon>",
+            "message_id": "<capture:before>"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "before",
+            "user_id": "user_1",
+            "anonymous_id": "<eq:anon>",
+            "message_id": "<eq:before>"
+          },
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<ne:anon>"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "title": "An answer Shonket never gives \u2014 a 404, a 200 \u2014 keeps the batch and tries again",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "not_found",
+            "details": {}
+          }
+        }
+      },
+      {
+        "status": 200,
+        "body": {}
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "expect_request_within": 2
+    },
+    {
+      "expect_request_within": 3
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          }
+        ]
+      },
+      {
+        "same_messages_as": 1
+      },
+      {
+        "same_messages_as": 1
+      }
+    ]
+  }
+}

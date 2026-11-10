@@ -1,0 +1,52 @@
+{
+  "title": "Reaching flushAt sends without being asked",
+  "config": {
+    "flushAt": 3
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "track": {
+        "event": "b"
+      }
+    },
+    {
+      "assert_requests": 1
+    },
+    {
+      "track": {
+        "event": "c"
+      }
+    },
+    {
+      "assert_requests": 2
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          },
+          {
+            "event": "b"
+          },
+          {
+            "event": "c"
+          }
+        ]
+      }
+    ]
+  }
+}

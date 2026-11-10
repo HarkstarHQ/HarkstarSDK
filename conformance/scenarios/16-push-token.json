@@ -1,0 +1,57 @@
+{
+  "title": "A push token is reported when it arrives and when it changes, and only then",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "set_push_token": "tok-1"
+    },
+    {
+      "set_push_token": "tok-1"
+    },
+    {
+      "set_push_token": "tok-2"
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>",
+            "message_id": "<uuid>",
+            "timestamp": "<at:+0>",
+            "context": {
+              "platform": "<platform>",
+              "session_id": "<capture:session>",
+              "push_token": "<absent>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "push_token": "tok-1"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "push_token": "tok-2"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

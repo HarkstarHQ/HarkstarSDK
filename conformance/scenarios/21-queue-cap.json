@@ -1,0 +1,57 @@
+{
+  "title": "A full queue drops its oldest events",
+  "config": {
+    "flushAt": 1000,
+    "maxQueueSize": 5
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track_many": {
+        "count": 8
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "count": 5,
+        "events": [
+          {
+            "properties": {
+              "n": 3
+            }
+          },
+          {
+            "properties": {
+              "n": 4
+            }
+          },
+          {
+            "properties": {
+              "n": 5
+            }
+          },
+          {
+            "properties": {
+              "n": 6
+            }
+          },
+          {
+            "properties": {
+              "n": 7
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

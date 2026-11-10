@@ -1,0 +1,54 @@
+{
+  "title": "A Retry-After of a day is treated as an hour \u2014 no sooner, and no later than an hour plus 20%",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 503,
+        "headers": {
+          "retry-after": "86400"
+        },
+        "body": "fixture:ingest_disabled"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "a"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "advance": 3599
+    },
+    {
+      "assert_requests": 2
+    },
+    {
+      "expect_request_within": 722
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "event": "a"
+          }
+        ]
+      },
+      {
+        "same_messages_as": 1
+      }
+    ]
+  }
+}

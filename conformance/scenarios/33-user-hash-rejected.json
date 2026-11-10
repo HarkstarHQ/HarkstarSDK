@@ -1,0 +1,57 @@
+{
+  "title": "Events rejected for their user_hash are dropped, not retried",
+  "server": {
+    "responses": [
+      "accept",
+      {
+        "status": 422,
+        "body": "fixture:user_hash_rejected"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "identify": {
+        "user_id": "user_1",
+        "user_hash": "stale"
+      }
+    },
+    {
+      "advance": 600
+    },
+    {
+      "track": {
+        "event": "next"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_hash": "stale"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "next",
+            "user_hash": "stale"
+          }
+        ]
+      }
+    ]
+  }
+}
