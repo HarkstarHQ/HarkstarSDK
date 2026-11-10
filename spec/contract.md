@@ -20,7 +20,22 @@ repeat it; it says how a library uses it.
 5. Reports when a notification is opened, and ties what the person does next to the campaign that
    brought them.
 
-## 2. Configuration
+## 2. Prerequisites and configuration
+
+**Firebase Messaging, set up in the app.** Shonket sends notifications through Firebase Cloud
+Messaging, with the app's own Firebase project, on Android and iOS alike. Before adding a Shonket
+library, the app follows Firebase's guide for its platform:
+
+- Android — https://firebase.google.com/docs/cloud-messaging/android/client
+- iOS — https://firebase.google.com/docs/cloud-messaging/ios/client
+- React Native — https://rnfirebase.io/messaging/usage
+- Flutter — https://firebase.google.com/docs/cloud-messaging/flutter/client
+
+The library does not repeat that setup, and does not bundle Firebase: it declares Firebase Messaging
+as a dependency with a wide version range, so the app's own copy is the one used.
+
+**Platform minimums:** iOS 15.
+
 
 | Setting | Required | Default |
 |---|---|---|
@@ -50,8 +65,8 @@ Names follow each platform's conventions; the behaviour is the same everywhere.
 | `screen(name, properties?)` | Records a screen view. |
 | `identify(userId, traits?, userHash?)` | Says who signed in, and sets traits on them. See §7. |
 | `reset()` | Signs the user out of this device. See §9. |
-| `setPushToken(token)` | Hands the library the device's FCM token. Called by the platform integration, rarely by the app. |
-| `handleNotificationOpened(data, messageId)` | Called when a notification is tapped, with its FCM data map and FCM message id. Most integrations do this automatically. See §8. |
+| `setPushToken(token)` | Hands the library the device's FCM token. The library gets it from Firebase itself; an app calls this only if it handles Firebase messages with its own code. |
+| `handleNotificationOpened(data, messageId)` | Called when a notification is tapped, with its FCM data map and FCM message id. The library notices taps itself; an app with its own Firebase handling calls this. See §8. |
 | `flush()` | Sends what is queued now. |
 | `optOut()` / `optIn()` | Stops and resumes all sending, for consent. See §10. |
 
@@ -284,10 +299,12 @@ activity or scene is recreated. The library remembers the FCM message ids of its
 its store, so a relaunch remembers them too — and ignores a repeat. Two notifications from the same
 campaign are two opens.
 
-How each platform receives tokens and opens — which component owns the notification delegate, how
-a notification is shown while the app is in the foreground, who asks for permission, and how React
-Native and Flutter cooperate with an app's existing Firebase plugin — is that library's design, and
-is documented with it. What it reports is this contract.
+The library connects to Firebase Messaging itself: it receives the token and its refreshes, and
+notices when a notification is opened, with no code from the app. An app that already handles
+Firebase messages with its own code — its own messaging service on Android, its own notification
+delegate on iOS — forwards them instead, through `setPushToken` and `handleNotificationOpened`. How
+each library connects, how a notification is shown while the app is in the foreground, and who asks
+for permission is that library's design, documented with it. What it reports is this contract.
 
 On iOS, images in notifications need a notification service extension; the iOS library ships one
 the app adds as a target.
