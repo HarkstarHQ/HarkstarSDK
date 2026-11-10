@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+build/
+.gradle/
+.idea/
+*.iml
+.build/
+.swiftpm/
+xcuserdata/
+.dart_tool/

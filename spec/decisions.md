@@ -1,0 +1,121 @@
+# Decisions
+
+The [contract](contract.md) states what every library does. Most of it follows from what the server
+requires. These parts do not — they are choices, made once here so that five libraries make them
+the same way. Each says what was chosen, why, and what changing it would cost.
+
+## How long a campaign stays attached to what the person does next
+
+**Chosen:** from the moment a notification is opened until the session ends (30 minutes or more in
+the background), another campaign's notification is opened, or `reset()`.
+
+**Why:** the server counts a campaign's conversions as the events carrying its tag within the
+project's attribution window — 7 days by default, configurable per project, and unknown to the
+app. The app has to pick its own rule. The session is what a person means by "I tapped the
+notification and then bought it". A longer rule credits the campaign with purchases made days later
+for other reasons; the per-campaign holdout lift, which compares people who received it with people
+held back over the whole window, measures those without any tag.
+
+**Changing it:** a fixed duration (say 24 hours) is one constant in every library.
+
+## Whether old events are sent or dropped
+
+**Chosen:** events are kept and sent for up to 7 days; older ones are dropped.
+
+**Why:** a phone offline for two days should not lose two days of what its user did. Two costs of
+sending late are accepted:
+
+- the server discards a repeated `message_id` only within 24 hours, so an event whose first send
+  got through but whose answer was lost, and which is retried more than 24 hours later, is stored
+  twice — rare, because it needs a lost answer followed by a day offline;
+- the server replaces a timestamp more than 24 hours away from its own clock with the time it
+  arrived, keeping the original in `context.$original_timestamp` and marking the event
+  `context.$clock_skew_clamped`.
+
+**Changing it:** a shorter limit trades lost events for fewer edge cases.
+
+## Batching
+
+**Chosen:** flush at 20 events or every 10 seconds, at most 100 events a request, at most 10,000
+queued.
+
+**Why:** a phone pays for every radio wake-up, so sending each event alone drains the battery; but
+a dashboard nobody sees update feels broken, and 10 seconds is short enough to watch the
+event debugger fill while testing. 100 a request keeps a retry on a poor connection cheap. 10,000
+covers days offline for an ordinary app without letting a runaway loop fill the disk.
+
+## Backoff
+
+**Chosen:** 1 second, doubling to 5 minutes, ±20% jitter. `Retry-After`, when present, is a minimum:
+the library waits that long plus up to 20% more, and never more than an hour.
+
+**Why:** the server says how long to wait when it is rate limiting or shedding load, and thousands of
+phones retrying in step after an outage is what jitter prevents — including phones that were all
+told the same `Retry-After`. The hour cap keeps a mistaken or hostile answer from parking a device's
+events for days.
+
+## When sending stops altogether
+
+**Chosen:** a 401 or 403 stops sending until the app restarts, keeping the queue; a 402 waits an
+hour. Neither is remembered across a restart: a relaunch tries once more.
+
+**Why:** a revoked key or a suspended project will not fix itself within a session, and retrying
+would only add load. Keeping the queue means that if the key was rotated and the app updated, or the
+account was settled, nothing is lost.
+
+## What `platform` says
+
+**Chosen:** the operating system — `ios`, `android` or `web` — whichever library sent it. Which
+library is in `context.library`.
+
+**Why:** campaigns and segments ask "people on iOS", not "people whose app is written in Flutter".
+The framework is for debugging, so it goes where debugging looks.
+
+## Sessions
+
+**Chosen:** a new session after 30 minutes in the background, on first launch and on `reset()`.
+
+**Why:** 30 minutes is what most analytics products use, so session counts can be compared with
+what a customer already knows.
+
+## A secret key in an app
+
+**Chosen:** a library refuses to start with a key that begins `sk_`.
+
+**Why:** anyone can unpack an app and read its key, and a secret key can be granted the power to
+send notifications to every user a customer has. The server cannot tell an app's request from a
+server's, so this is the one place to stop it.
+
+## Identifying someone else without signing out
+
+**Chosen:** `identify` with a different user id resets first — new anonymous id, new session, the
+token moved — and then identifies.
+
+**Why:** the server links an anonymous id to whoever identified on it last, and reads that link to
+attribute the device's anonymous events. Re-identifying the same anonymous id as someone else would
+move everything the first person did before signing in over to the second. An app that forgets to
+call `reset()` on logout should not cost its first user their history.
+
+## Event names starting with `$`
+
+**Chosen:** a `track` or `screen` from the app with a `$` name is dropped and logged.
+
+**Why:** the server gives those names meaning — `$notification_opened` counts as an open — and
+refuses two of them outright. An app sending one by hand would either be refused or inflate the open
+rate. The library is the only sender.
+
+## Turning sending back on
+
+**Chosen:** `optIn()` sends the identify a start would.
+
+**Why:** while opted out nothing reaches the server, including a new push token. Reporting the device
+the moment consent returns means its notifications work again without waiting for the next launch.
+
+## Known limitation: two token reports dated the same instant
+
+The server orders push-token reports by the event's time, capped at when it arrived. Two reports of
+one token from different anonymous ids, dated the same instant, are decided by the order the server
+happens to process them. That needs the same timestamp on a sign-in and the following sign-out:
+a phone clock running far ahead (both capped to the moment the batch arrived), or both events over a
+day old (both moved to the moment they arrived). Libraries make it rarer by flushing before
+`reset()`; closing it entirely would need the server to break ties by order within a request.
