@@ -31,4 +31,4 @@ repository root, which is where Swift Package Manager looks for it — an app ad
 
 ## License
 
-Not chosen yet.
+[MIT](LICENSE).
