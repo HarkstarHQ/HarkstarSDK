@@ -260,5 +260,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(arg("port", process.env.PORT ?? 4747))
   const host = arg("host", "0.0.0.0")
   const { server } = createFakeServer()
-  server.listen(port, host, () => console.log(`fake Shonket ingest on http://${host}:${port}`))
+  // The port actually bound — with --port 0 the system picks one, and a driver reads it from here.
+  server.listen(port, host, () => console.log(`fake Shonket ingest on http://${host}:${server.address().port}`))
 }

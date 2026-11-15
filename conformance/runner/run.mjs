@@ -12,11 +12,10 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createFakeServer, userHash } from "../server/server.mjs"
 import { ReferenceClient } from "../reference-client/client.mjs"
-import { matches } from "./match.mjs"
+import { check, START } from "./check.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const SCENARIOS = join(here, "..", "scenarios")
-const START = Date.parse("2026-11-10T08:00:00.000Z")
 
 const DEVICE = {
   platform: "ios",
@@ -139,36 +138,8 @@ async function runScenario(scenario, endpoint, control) {
 
   const requests = await control("GET", "/_control/requests")
   const violations = await control("GET", "/_control/violations")
-
-  for (const v of violations) failures.push(`violation in request ${v.request}: ${v.rule} — ${v.detail}`)
-
-  const expected = scenario.expect?.requests
-  if (expected) {
-    const vars = {}
-    const view = requests.map((r) => ({ compressed: r.compressed, count: r.events.length, events: r.events }))
-    if (view.length !== expected.length) {
-      failures.push(`expected ${expected.length} requests, got ${view.length}: ${summarise(view)}`)
-    }
-    expected.forEach((want, n) => {
-      const got = view[n]
-      if (!got) return
-      const { same_messages_as: retryOf, ...rest } = want
-      if (retryOf !== undefined) {
-        const ids = (r) => (r?.events ?? []).map((e) => e.message_id).join(",")
-        if (ids(got) !== ids(view[retryOf]))
-          failures.push(`request ${n}: expected a retry of request ${retryOf} — the same message_ids, in order`)
-      }
-      failures.push(...matches(rest, got, `request ${n}`, vars, START))
-    })
-  }
-
+  failures.push(...check(scenario, requests, violations))
   return failures
-}
-
-function summarise(requests) {
-  return requests
-    .map((r) => `[${r.events.map((e) => (e.type === "identify" ? `identify${e.user_id ? `(${e.user_id})` : ""}` : e.event)).join(", ")}]`)
-    .join(" ")
 }
 
 async function main() {

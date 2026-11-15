@@ -20,14 +20,32 @@ node conformance/runner/run.mjs            # all scenarios
 node conformance/runner/run.mjs reset      # those whose file name contains "reset"
 ```
 
+## Checking a scenario
+
+A library's driver runs a scenario's steps in its own language, then hands what the fake server
+received to `runner/check.mjs` — the one place expectations are checked, so no driver re-implements
+the matching:
+
+```
+node conformance/runner/check.mjs < input.json   # {"scenario", "requests", "violations"} → failures as a JSON array
+```
+
+`requests` and `violations` are what `/_control/requests` and `/_control/violations` return. An empty
+array means the scenario passed. The Kotlin driver is `kotlin/shonket/src/jvmTest/.../ConformanceTest.kt`.
+
+Start the fake server with `--port 0` to have the system pick a free port; it prints the address it
+bound.
+
 ## The fake server
 
 ```
 node conformance/server/server.mjs --port 4747
 ```
 
-It listens on every interface. An Android emulator reaches the host machine at `10.0.2.2:4747`; an
-iOS simulator at `localhost:4747`.
+It listens on every interface. An iOS simulator reaches it at `localhost:4747`. An Android emulator
+reaches it at `localhost:4747` too after `adb reverse tcp:4747 tcp:4747`; the host's `10.0.2.2` does
+not work from an app targeting Android 17, which blocks local-network connections without a
+permission.
 
 It answers `POST /v1/ingest` as a scenario scripts it, or — when unscripted — as the real server
 would, counting duplicates by `message_id`. Every request is checked against the contract, and
