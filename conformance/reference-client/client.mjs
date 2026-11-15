@@ -102,6 +102,28 @@ export class ReferenceClient {
     this.disk.sessionId = randomUUID()
   }
 
+  // A notification opened after 30 minutes or more in the background starts the new session — the
+  // person is back, whether or not the platform has said so yet. A tap can be reported before the
+  // app counts as in the foreground (on Android it is), and rolled over only then, the session
+  // would end just after the open and take its campaign with it.
+  rollSessionIfAway() {
+    const d = this.disk
+    const now = this.clock.now()
+    if (d.backgroundAt != null && now - d.backgroundAt >= SESSION_GAP_MS) {
+      this.newSession()
+      d.campaignId = null
+      d.backgroundAt = now
+    }
+  }
+
+  // An event made after 30 minutes or more in the background, with the app still there — a
+  // background task's — no longer carries the campaign: its session is over. It starts no session
+  // of its own, since nobody is using the app.
+  endCampaignIfAway() {
+    const d = this.disk
+    if (d.backgroundAt != null && this.clock.now() - d.backgroundAt >= SESSION_GAP_MS) d.campaignId = null
+  }
+
   // — the public API —
 
   track(event, properties = {}) {
@@ -137,24 +159,42 @@ export class ReferenceClient {
       return
     }
     // Someone else, without a sign-out in between: sign the first person out properly.
-    if (d.userId && d.userId !== id) await this.reset()
+    const someoneElse = d.userId && d.userId !== id
+    if (someoneElse) this.signOut()
     if (d.userId !== id) d.userHash = null
     d.userId = id
     if (userHash) d.userHash = userHash
-    this.enqueueIdentify(traits)
+    const identified = this.enqueueIdentify(traits)
+    // This person's events start a request of their own, after the sign-out's.
+    if (someoneElse) this.startsRequest(identified)
     await this.flush()
   }
 
   async reset() {
+    this.signOut()
     await this.flush()
+  }
+
+  // Contract §9's steps 2–4, all at once, before anything is awaited: an app that calls track()
+  // just after reset() without awaiting it must not have that event sent as the person who left.
+  // Step 1 is the flush that follows: their queued events keep their ids, so sending them
+  // afterwards changes nothing about whose they are, and the sign-out's identify is marked to
+  // start a request of its own — so whichever flush sends them, this one or one already under
+  // way, they go in requests of their own.
+  signOut() {
     const d = this.disk
     d.userId = null
     d.userHash = null
     d.campaignId = null
     d.anonymousId = randomUUID()
     this.newSession()
-    this.enqueueIdentify()
-    await this.flush()
+    this.startsRequest(this.enqueueIdentify())
+  }
+
+  // No request will hold this event together with any before it.
+  startsRequest(messageId) {
+    if (!messageId) return
+    this.disk.requestStarts = [...(this.disk.requestStarts ?? []), messageId]
   }
 
   async setPushToken(token) {
@@ -176,6 +216,8 @@ export class ReferenceClient {
     if (messageId && d.recentOpens.includes(messageId)) return data.deeplink ?? null
     if (messageId) d.recentOpens = [...d.recentOpens, messageId].slice(-RECENT_OPENS)
 
+    // Someone opened a notification: whatever it was, they are back.
+    this.rollSessionIfAway()
     if (data.campaign_id) {
       d.campaignId = data.campaign_id
       this.enqueue({ type: "track", event: "$notification_opened", properties: {} })
@@ -215,14 +257,17 @@ export class ReferenceClient {
     return context
   }
 
+  // Returns the identify's message id, if it was queued.
   enqueueIdentify(traits = {}) {
     const event = { type: "identify", traits }
-    this.enqueue(event, { withToken: true })
+    return this.enqueue(event, { withToken: true })
   }
 
+  // Returns the event's message id, if it was queued.
   enqueue(fields, { withToken = false } = {}) {
     const d = this.disk
-    if (d.optedOut) return
+    if (d.optedOut) return null
+    this.endCampaignIfAway()
 
     // Stamped now — when the call happened — and kept with the event until it is confirmed.
     const event = {
@@ -238,7 +283,7 @@ export class ReferenceClient {
 
     if (Buffer.byteLength(JSON.stringify(event)) > MAX_EVENT_BYTES) {
       this.log(`dropped ${event.event ?? event.type}: larger than 32 KB`)
-      return
+      return null
     }
 
     d.queue.push(event)
@@ -246,6 +291,7 @@ export class ReferenceClient {
       d.queue.shift()
       d.dropped = (d.dropped ?? 0) + 1
     }
+    return event.message_id
   }
 
   maybeFlush() {
@@ -268,6 +314,22 @@ export class ReferenceClient {
     return this.flushing
   }
 
+  // The oldest events, up to the batch limit — stopping short of an event marked to start a
+  // request of its own (a sign-out's identify, and the next person's).
+  nextBatch() {
+    const d = this.disk
+    const queued = new Set(d.queue.map((e) => e.message_id))
+    d.requestStarts = (d.requestStarts ?? []).filter((id) => queued.has(id))
+    const starts = new Set(d.requestStarts)
+    const batch = []
+    for (const event of d.queue) {
+      if (batch.length === this.batchLimit) break
+      if (batch.length > 0 && starts.has(event.message_id)) break
+      batch.push(event)
+    }
+    return batch
+  }
+
   async drain() {
     const d = this.disk
     while (d.queue.length > 0) {
@@ -279,7 +341,7 @@ export class ReferenceClient {
       d.queue = d.queue.filter((e) => now - Date.parse(e.timestamp) <= MAX_AGE_MS)
       if (d.queue.length === 0) return
 
-      const batch = d.queue.slice(0, this.batchLimit)
+      const batch = this.nextBatch()
       const outcome = await this.send(batch)
       // Removed by message_id, not by position: while the request was out the queue may have
       // changed — a full queue drops its oldest, which may be the very events being sent.

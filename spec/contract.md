@@ -34,7 +34,7 @@ library, the app follows Firebase's guide for its platform:
 The library does not repeat that setup, and does not bundle Firebase: it declares Firebase Messaging
 as a dependency with a wide version range, so the app's own copy is the one used.
 
-**Platform minimums:** iOS 15.
+**Platform minimums:** iOS 15; Android 7.0 (API 24), which current Firebase Messaging requires too.
 
 
 | Setting | Required | Default |
@@ -222,9 +222,22 @@ switches on `code`, never on `message`. A per-event rejection in `results` names
 ## 6. Sessions
 
 A session ends after 30 minutes or more with the app in the background — **including when the app
-is killed in the meantime**. So the library stores when the app last went to the background, and on
-starting (§7) compares it with now, exactly as when coming back to the foreground. A new session also starts on
-first launch and on `reset()`. Its id is a new UUID, sent as `context.session_id`.
+is killed in the meantime**. So the library stores when the app last went to the background, and
+compares it with now when someone next uses the app: when it comes back to the foreground or starts
+(§7), or when a notification is opened — whichever the library hears of first. A platform may
+report a tap before it counts the app as in the foreground; the new session starts with the open,
+and the app coming to the foreground a moment later does not end it again.
+
+An event made after 30 minutes away with the app still in the background — by a background task,
+with nobody using the app — no longer carries the campaign, whose session is over, and starts no
+session of its own: it keeps the last session's id, and the next session starts when someone uses
+the app. A platform reports the app as in the foreground as early as it can — on Android, when its
+first activity is created — so the events an app makes from its first screen on belong to the new
+session. Those made before, at the process's start (in `Application.onCreate`), are still the
+background's.
+
+A new session also starts on first launch and on `reset()`. Its id is a new UUID, sent as
+`context.session_id`.
 
 ## 7. Identity
 
@@ -291,7 +304,7 @@ notification with a `campaign_id` is opened, the library:
    [Decisions](decisions.md));
 3. hands the deeplink to the app.
 
-A notification with no `campaign_id` sends nothing and changes no active campaign.
+A notification with no `campaign_id` sends nothing and changes no active campaign — though, like the app coming back, its open ends a session already over (§6).
 
 An open counts **once**. A tap that launches the app from cold — arriving as the launch intent on
 Android, or the launch options on iOS — is an open like any other, and is not counted again when the
@@ -319,14 +332,22 @@ reported it last**, by the event's time. So:
   is one, otherwise signed out. A token the same as the stored one is not reported again.
 - **A signed-out identify** is an `identify` with `anonymous_id` and no `user_id`. It records the
   device without linking it to anyone.
-- **`reset()`**, in this order:
-  1. flushes what is queued — those events happened under the person who is leaving. If the flush
-     cannot get through, `reset()` carries on: the events stay queued, still carrying that person's
-     ids, and are sent when the server can be reached;
+- **`reset()`**:
+  1. sends what is queued first, in requests of its own — those events happened under the person
+     who is leaving. If they cannot get through, `reset()` carries on: the events stay queued, still
+     carrying that person's ids, and are sent when the server can be reached;
   2. clears the user id, the user hash and the active campaign;
   3. makes a new `anonymous_id` and a new session;
   4. sends a **signed-out identify under the new `anonymous_id`**, carrying the push token and the
      device's context.
+
+  Steps 2–4 change the library's state **at once, before step 1 waits on the network**, and the
+  sign-out's identify is marked to start a new request, so that whichever flush sends the leaving
+  person's events — this one, or one already under way — sends them with nothing that came after. A call the
+  app makes just after `reset()` — without waiting for it, which on every platform it may — runs
+  against the signed-out state: a `track` there must not go out as the person who left. Step 1
+  loses nothing by coming after: the queued events already carry the leaving person's ids. The same
+  holds for `identify` with someone else's id (§7): the new person is signed in before anything is sent.
 
   Step 4 is what stops the previous person's notifications reaching this phone: the token moves to
   the new, unlinked device. Without it, they keep arriving. And the new id is what makes it work —

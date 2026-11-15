@@ -1,0 +1,76 @@
+{
+  "title": "An event made in the background after 30 minutes away no longer carries the campaign, and starts no session of its own",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "notification_opened": {
+        "data": {
+          "campaign_id": "cmp_1"
+        },
+        "message_id": "0:1700000000%m1"
+      }
+    },
+    {
+      "background": {}
+    },
+    {
+      "advance": 1800
+    },
+    {
+      "launch_in_background": {}
+    },
+    {
+      "track": {
+        "event": "background_sync"
+      }
+    },
+    {
+      "foreground": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "session_id": "<capture:first>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "$notification_opened",
+            "context": {
+              "campaign_id": "cmp_1",
+              "session_id": "<eq:first>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "background_sync",
+            "context": {
+              "campaign_id": "<absent>",
+              "session_id": "<eq:first>"
+            }
+          },
+          {
+            "type": "identify",
+            "context": {
+              "campaign_id": "<absent>",
+              "session_id": "<ne:first>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

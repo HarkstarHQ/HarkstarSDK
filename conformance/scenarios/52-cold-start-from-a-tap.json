@@ -1,0 +1,83 @@
+{
+  "title": "A cold start from a tap after 30 minutes away: the open starts the new session, and the start keeps it",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "background": {}
+    },
+    {
+      "advance": 1800
+    },
+    {
+      "launch_in_background": {}
+    },
+    {
+      "notification_opened": {
+        "data": {
+          "campaign_id": "cmp_2"
+        },
+        "message_id": "0:1700000000%m2"
+      }
+    },
+    {
+      "foreground": {}
+    },
+    {
+      "track": {
+        "event": "purchase"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "session_id": "<capture:first>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "$notification_opened",
+            "context": {
+              "campaign_id": "cmp_2",
+              "session_id": "<capture:second>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "campaign_id": "cmp_2",
+              "session_id": "<eq:second>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "purchase",
+            "context": {
+              "campaign_id": "cmp_2",
+              "session_id": "<eq:second>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

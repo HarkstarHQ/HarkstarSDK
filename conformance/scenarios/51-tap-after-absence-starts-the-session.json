@@ -1,0 +1,70 @@
+{
+  "title": "A tap after 30 minutes away starts the new session, and the app coming back does not end it",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "background": {}
+    },
+    {
+      "advance": 1800
+    },
+    {
+      "notification_opened": {
+        "data": {
+          "campaign_id": "cmp_2",
+          "deeplink": "app://sale?campaign_id=cmp_2"
+        },
+        "message_id": "0:1700000000%m2"
+      }
+    },
+    {
+      "foreground": {}
+    },
+    {
+      "track": {
+        "event": "purchase"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "session_id": "<capture:first>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "$notification_opened",
+            "context": {
+              "campaign_id": "cmp_2",
+              "session_id": "<capture:second>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "purchase",
+            "context": {
+              "campaign_id": "cmp_2",
+              "session_id": "<eq:second>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

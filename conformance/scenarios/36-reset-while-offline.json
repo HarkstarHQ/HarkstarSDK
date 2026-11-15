@@ -74,7 +74,11 @@
             "user_id": "user_1",
             "anonymous_id": "<eq:anon>",
             "message_id": "<eq:before>"
-          },
+          }
+        ]
+      },
+      {
+        "events": [
           {
             "type": "identify",
             "user_id": "<absent>",
