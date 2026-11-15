@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Android 13 and later: the app asks to show notifications; the library never does. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Cleartext only because the fake server is plain HTTP on the development machine. -->
+    <application
+        android:name=".SampleApp"
+        android:icon="@android:drawable/sym_def_app_icon"
+        android:label="Shonket sample"
+        android:usesCleartextTraffic="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Opened by a tapped notification's sample:// link. Exported, as the library requires. -->
+        <activity
+            android:name=".OfferActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="sample" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

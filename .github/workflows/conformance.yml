@@ -15,3 +15,22 @@ jobs:
         with:
           node-version: 22
       - run: node conformance/runner/run.mjs
+      - run: node --test conformance/reference-client/client.test.mjs
+
+  kotlin:
+    name: Scenarios against the Android library's core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      # :lintcheck is Android lint over the library's own sources (the multiplatform plugin has no
+      # lint task); it fails on any call newer than Android 7.0. The sample is built and linted too.
+      - run: ./gradlew :shonket:jvmTest :shonket:assemble :lintcheck:lintDebug :sample:assembleDebug :sample:lintDebug
+        working-directory: kotlin

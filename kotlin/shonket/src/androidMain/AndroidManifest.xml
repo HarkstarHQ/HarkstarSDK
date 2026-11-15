@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application>
+        <!--
+          Receives Firebase's token and the messages that arrive while the app is in the foreground.
+          Android delivers them to one service only, and the app's own manifest wins: an app with its
+          own FirebaseMessagingService extends com.shonket.sdk.ShonketMessagingService, or forwards
+          to Shonket.setPushToken and shows its own notifications. The integration guide has both.
+        -->
+        <service
+            android:name="com.shonket.sdk.ShonketMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!--
+          Where a tap on the library's own notifications goes: it counts the open, opens the app and
+          closes, never shown. In a task of its own, so it never sits in the app's.
+        -->
+        <activity
+            android:name="com.shonket.sdk.NotificationOpenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+</manifest>
