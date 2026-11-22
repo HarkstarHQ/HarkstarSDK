@@ -59,6 +59,8 @@ kotlin {
 // The conformance scenarios run against the fake server, which needs Node.
 tasks.named<Test>("jvmTest") {
     systemProperty("harkstar.conformance", rootProject.projectDir.resolve("../conformance").absolutePath)
+    // `-Dharkstar.scenario=reset` on the command line reaches Gradle, not the test JVM: pass it on.
+    System.getProperty("harkstar.scenario")?.let { systemProperty("harkstar.scenario", it) }
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
