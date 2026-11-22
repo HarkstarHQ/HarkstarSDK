@@ -1,6 +1,6 @@
 // A reference implementation of the client contract — **for testing the conformance harness only.**
 //
-// It is not a Shonket SDK and is not published. It exists so that the scenarios and the fake server
+// It is not a Harkstar SDK and is not published. It exists so that the scenarios and the fake server
 // can be proved end to end before any real library does: when a real library fails a scenario,
 // this passing it is how you know the scenario is right and the library is wrong.
 //
@@ -244,7 +244,7 @@ export class ReferenceClient {
     const d = this.disk
     const context = {
       platform: this.device.platform,
-      library: { name: "shonket-reference", version: "0.0.0" },
+      library: { name: "harkstar-reference", version: "0.0.0" },
       app_version: this.device.appVersion,
       os_version: this.device.osVersion,
       device_model: this.device.model,
@@ -376,7 +376,7 @@ export class ReferenceClient {
         headers,
         body: compress ? gzipSync(json) : json,
         signal: AbortSignal.timeout(this.requestTimeoutMs),
-        // A redirect is not Shonket answering; followed, a login page's 200 would delete the batch.
+        // A redirect is not Harkstar answering; followed, a login page's 200 would delete the batch.
         redirect: "manual",
       })
     } catch {

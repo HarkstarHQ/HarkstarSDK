@@ -13,8 +13,8 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "shonket-kotlin"
-include(":shonket")
+rootProject.name = "harkstar-kotlin"
+include(":harkstar")
 
 // Lint over the library's sources (see its build file).
 include(":lintcheck")

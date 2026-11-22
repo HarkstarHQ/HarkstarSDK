@@ -32,5 +32,5 @@ jobs:
           cache: gradle
       # :lintcheck is Android lint over the library's own sources (the multiplatform plugin has no
       # lint task); it fails on any call newer than Android 7.0. The sample is built and linted too.
-      - run: ./gradlew :shonket:jvmTest :shonket:assemble :lintcheck:lintDebug :sample:assembleDebug :sample:lintDebug
+      - run: ./gradlew :harkstar:jvmTest :harkstar:assemble :lintcheck:lintDebug :sample:assembleDebug :sample:lintDebug
         working-directory: kotlin

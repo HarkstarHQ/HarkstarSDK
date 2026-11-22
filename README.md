@@ -1,6 +1,6 @@
-# Shonket client libraries
+# Harkstar client libraries
 
-Send events from your app to [Shonket](https://shonket.com), register devices for push
+Send events from your app to [Harkstar](https://harkstar.com), register devices for push
 notifications, and see what each campaign led to.
 
 | Platform | Directory | Status |
@@ -21,14 +21,14 @@ does. The choices the contract makes that the server does not force are in
 ```
 node conformance/runner/run.mjs        # the scenarios, against the reference client
 node conformance/server/server.mjs     # the fake server, for a library's own tests
-cd kotlin && ./gradlew :shonket:jvmTest  # the scenarios, against the Android library's core
+cd kotlin && ./gradlew :harkstar:jvmTest  # the scenarios, against the Android library's core
 ```
 
 Node 20 or later for the conformance tools; JDK 17 for the Kotlin library.
 
 All libraries release together, at one version number. The Swift package's manifest lives at the
 repository root, which is where Swift Package Manager looks for it — an app adds it as
-`https://github.com/ShonketHQ/shonket-sdk`.
+`https://github.com/HarkstarHQ/HarkstarSDK`.
 
 ## License
 

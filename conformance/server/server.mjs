@@ -1,4 +1,4 @@
-// A fake Shonket ingest server for testing client libraries.
+// A fake Harkstar ingest server for testing client libraries.
 //
 // It answers `POST /v1/ingest` the way the real server does — or the way a scenario tells it to —
 // and checks every request against the client contract (spec/contract.md), recording anything a
@@ -261,5 +261,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const host = arg("host", "0.0.0.0")
   const { server } = createFakeServer()
   // The port actually bound — with --port 0 the system picks one, and a driver reads it from here.
-  server.listen(port, host, () => console.log(`fake Shonket ingest on http://${host}:${server.address().port}`))
+  server.listen(port, host, () => console.log(`fake Harkstar ingest on http://${host}:${server.address().port}`))
 }

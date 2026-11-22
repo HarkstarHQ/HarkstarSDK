@@ -1,4 +1,4 @@
-# Shonket for Android and Kotlin Multiplatform
+# Harkstar for Android and Kotlin Multiplatform
 
 One Kotlin library. Its logic — the [contract](../spec/contract.md) — is Kotlin Multiplatform common
 code; Android supplies the network, disk, clock and device. The same common code will serve Kotlin
@@ -9,7 +9,7 @@ Multiplatform apps, compiled into their own Kotlin framework.
 Requires Android 7.0 (API 24) or later, and Kotlin 2.0 or later if the app is written in Kotlin.
 
 **1. Set up Firebase Messaging first**, following Firebase's guide:
-https://firebase.google.com/docs/cloud-messaging/android/client — Shonket sends notifications through
+https://firebase.google.com/docs/cloud-messaging/android/client — Harkstar sends notifications through
 your Firebase project. The library uses the app's own Firebase; it does not bring a copy.
 
 **2. Start the library** in your `Application`:
@@ -18,7 +18,7 @@ your Firebase project. The library uses the app's own Firebase; it does not brin
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
-        Shonket.initialize(this, apiKey = "pk_live_…")   // a publishable key
+        Harkstar.initialize(this, apiKey = "pk_live_…")   // a publishable key
     }
 }
 ```
@@ -26,9 +26,9 @@ class App : Application() {
 **3. Use it:**
 
 ```kotlin
-Shonket.track("add_to_cart", mapOf("sku" to "X1", "price" to 12.5))
-Shonket.identify(userId = "user_123", traits = mapOf("plan" to "pro"))   // on sign-in, and at every launch
-Shonket.reset()                                                          // on sign-out
+Harkstar.track("add_to_cart", mapOf("sku" to "X1", "price" to 12.5))
+Harkstar.identify(userId = "user_123", traits = mapOf("plan" to "pro"))   // on sign-in, and at every launch
+Harkstar.reset()                                                          // on sign-out
 ```
 
 The library gets the push token from Firebase, shows notifications that arrive while the app is open,
@@ -40,7 +40,7 @@ activity is the one already showing, it is handed the link in `onNewIntent` rath
 To handle links yourself:
 
 ```kotlin
-Shonket.onDeeplink = DeeplinkHandler { uri -> … }            // Java: Shonket.setOnDeeplink(uri -> …)
+Harkstar.onDeeplink = DeeplinkHandler { uri -> … }            // Java: Harkstar.setOnDeeplink(uri -> …)
 ```
 
 Treat the `uri` as untrusted input, as you would a link from a web page.
@@ -58,7 +58,7 @@ library never does.
 
 **Settings.** `initialize` also takes `endpoint`, `flushAt`, `flushInterval`, `maxQueueSize`,
 `requestTimeout` (seconds) and `debug`. With `debug` on, the library logs what it sends under the tag
-`Shonket`. Problems you need to know about — a revoked key, Firebase not set up, dropped events — are
+`Harkstar`. Problems you need to know about — a revoked key, Firebase not set up, dropped events — are
 logged as warnings whether or not it is on.
 
 **If your app has its own `FirebaseMessagingService`.** Android delivers Firebase's token and messages
@@ -68,7 +68,7 @@ to one service only, and your manifest's wins. Either:
   while the app is open, and counting their taps:
 
   ```kotlin
-  class MyMessagingService : ShonketMessagingService() {
+  class MyMessagingService : HarkstarMessagingService() {
       override fun onNewToken(token: String) {
           super.onNewToken(token)
           // yours
@@ -86,19 +86,19 @@ to one service only, and your manifest's wins. Either:
   <manifest xmlns:android="http://schemas.android.com/apk/res/android"
             xmlns:tools="http://schemas.android.com/tools">
       <application>
-          <service android:name="com.shonket.sdk.ShonketMessagingService" tools:node="remove" />
+          <service android:name="com.harkstar.sdk.HarkstarMessagingService" tools:node="remove" />
       </application>
   </manifest>
   ```
 
   ```kotlin
-  override fun onNewToken(token: String) = Shonket.setPushToken(token)
+  override fun onNewToken(token: String) = Harkstar.setPushToken(token)
   ```
 
   Notifications arriving while the app is open are then yours to show. For their taps to count, the
   tap must open your app with the message's data and `google.message_id` as string extras — the
   library notices those as it does for Firebase's own notifications — or call
-  `Shonket.handleNotificationOpened(message.data, message.messageId)` when it is tapped.
+  `Harkstar.handleNotificationOpened(message.data, message.messageId)` when it is tapped.
 
 **Launch modes.** Taps are noticed when an activity is created or resumed, and when a `singleTop` or
 `singleTask` activity is handed the tap in `onNewIntent` — for a `ComponentActivity` (every
@@ -115,7 +115,7 @@ its manifest must initialize `ProcessLifecycleInitializer` itself.
 ## Developing
 
 ```
-./gradlew :shonket:jvmTest        # every conformance scenario, and the unit tests; needs Node 20+
+./gradlew :harkstar:jvmTest        # every conformance scenario, and the unit tests; needs Node 20+
 ./gradlew :lintcheck:lintDebug    # Android lint over the library's sources; fails on any API above 24
 ./gradlew :sample:installDebug    # the sample app, on a running emulator
 ```
@@ -124,5 +124,5 @@ The sample app talks to the fake server: run `node conformance/server/server.mjs
 the repository root first, and `adb reverse tcp:4747 tcp:4747` once the emulator is up — the sample
 connects to `127.0.0.1:4747`, which that forwards to your machine.
 
-The engine must be called from one serial dispatcher: the `Shonket` object does that. A platform layer
+The engine must be called from one serial dispatcher: the `Harkstar` object does that. A platform layer
 that calls it from more than one thread at once breaks the contract.

@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.shonket.sample"
+    namespace = "com.harkstar.sample"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.shonket.sample"
+        applicationId = "com.harkstar.sample"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
@@ -16,7 +16,7 @@ android {
         // The fake server on the machine running the emulator, through `adb reverse tcp:4747 tcp:4747`
         // — which Android 17's local-network protection does not stand in the way of, as 10.0.2.2
         // does for an app targeting it. A real app leaves endpoint unset.
-        buildConfigField("String", "SHONKET_ENDPOINT", "\"http://127.0.0.1:4747\"")
+        buildConfigField("String", "HARKSTAR_ENDPOINT", "\"http://127.0.0.1:4747\"")
     }
 
     buildFeatures {
@@ -30,5 +30,5 @@ android {
 }
 
 dependencies {
-    implementation(project(":shonket"))
+    implementation(project(":harkstar"))
 }

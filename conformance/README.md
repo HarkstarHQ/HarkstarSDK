@@ -1,6 +1,6 @@
 # Conformance
 
-Every Shonket client library is tested against the same scenarios, the same fake server and the
+Every Harkstar client library is tested against the same scenarios, the same fake server and the
 same answers the real server gives. A library that passes them all behaves the way
 [the contract](../spec/contract.md) says.
 
@@ -31,7 +31,7 @@ node conformance/runner/check.mjs < input.json   # {"scenario", "requests", "vio
 ```
 
 `requests` and `violations` are what `/_control/requests` and `/_control/violations` return. An empty
-array means the scenario passed. The Kotlin driver is `kotlin/shonket/src/jvmTest/.../ConformanceTest.kt`.
+array means the scenario passed. The Kotlin driver is `kotlin/harkstar/src/jvmTest/.../ConformanceTest.kt`.
 
 Start the fake server with `--port 0` to have the system pick a free port; it prints the address it
 bound.

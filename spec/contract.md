@@ -1,6 +1,6 @@
 # The client library contract
 
-Every Shonket client library — Android, iOS, React Native, Flutter and Kotlin Multiplatform — does
+Every Harkstar client library — Android, iOS, React Native, Flutter and Kotlin Multiplatform — does
 the same things in the same way. This document is what they are built and tested against. Where a
 rule is a choice rather than something the server requires, it is listed under
 [Decisions](decisions.md) with the reasoning, so it can be changed in one place.
@@ -22,8 +22,8 @@ repeat it; it says how a library uses it.
 
 ## 2. Prerequisites and configuration
 
-**Firebase Messaging, set up in the app.** Shonket sends notifications through Firebase Cloud
-Messaging, with the app's own Firebase project, on Android and iOS alike. Before adding a Shonket
+**Firebase Messaging, set up in the app.** Harkstar sends notifications through Firebase Cloud
+Messaging, with the app's own Firebase project, on Android and iOS alike. Before adding a Harkstar
 library, the app follows Firebase's guide for its platform:
 
 - Android — https://firebase.google.com/docs/cloud-messaging/android/client
@@ -40,7 +40,7 @@ as a dependency with a wide version range, so the app's own copy is the one used
 | Setting | Required | Default |
 |---|---|---|
 | `apiKey` | yes | — a **publishable** key, `pk_live_…` |
-| `endpoint` | no | `https://ingest.shonket.com` |
+| `endpoint` | no | `https://ingest.harkstar.com` |
 | `flushAt` | no | 20 events |
 | `flushInterval` | no | 10 seconds |
 | `maxQueueSize` | no | 10,000 events |
@@ -136,7 +136,7 @@ Every event carries the same context, gathered by the library:
 | Key | Example | Notes |
 |---|---|---|
 | `platform` | `"ios"` | The operating system: `ios`, `android` or `web` — also from React Native and Flutter. |
-| `library` | `{"name": "shonket-flutter", "version": "1.0.0"}` | Which library, so a bug can be traced to a release. |
+| `library` | `{"name": "harkstar-flutter", "version": "1.0.0"}` | Which library, so a bug can be traced to a release. |
 | `app_version` | `"3.1.0"` | The app's version string. |
 | `os_version` | `"18.1"` | |
 | `device_model` | `"iPhone16,2"` | |
@@ -201,7 +201,7 @@ queue drops its oldest, which may be events being sent). A request with no answe
 | **402** | The organization is over its quota on a plan that blocks | Waits an hour, keeps the queue. |
 | **429** | Rate limited, or the server is shedding load | Retries after `Retry-After`. |
 | **408**, **5xx**, no answer | Transient | Retries with backoff — after `Retry-After` when there is one. |
-| **anything else** — a 404, a redirect, a 200 | Not Shonket answering: a proxy, a misconfigured endpoint, a deploy in progress | Keeps the batch and retries with backoff, and logs it. Deleting events on an answer the server never gives would lose them on every phone at once. |
+| **anything else** — a 404, a redirect, a 200 | Not Harkstar answering: a proxy, a misconfigured endpoint, a deploy in progress | Keeps the batch and retries with backoff, and logs it. Deleting events on an answer the server never gives would lose them on every phone at once. |
 
 Every error body has the same shape: `{"error": {"code", "message", "details"}}`. The library
 switches on `code`, never on `message`. A per-event rejection in `results` names the field:
@@ -285,7 +285,7 @@ indefinitely; the library's integration guide says so.
 
 ## 8. Notifications
 
-A Shonket notification arrives through Firebase Cloud Messaging, on both platforms. Its **data
+A Harkstar notification arrives through Firebase Cloud Messaging, on both platforms. Its **data
 map** — flat string keys and values, as FCM delivers it on Android and iOS alike — carries:
 
 | Key | Meaning |

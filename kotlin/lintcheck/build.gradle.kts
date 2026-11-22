@@ -7,10 +7,10 @@ plugins {
     kotlin("plugin.serialization")
 }
 
-val library = rootProject.file("shonket/src")
+val library = rootProject.file("harkstar/src")
 
 android {
-    namespace = "com.shonket.sdk.lintcheck"
+    namespace = "com.harkstar.sdk.lintcheck"
     compileSdk = 37
     defaultConfig {
         minSdk = 24
@@ -34,7 +34,7 @@ android {
 
 // The expect/actual pair, left out in favour of this module's plain function.
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    exclude("com/shonket/sdk/Graphemes.kt", "com/shonket/sdk/Graphemes.jvmShared.kt")
+    exclude("com/harkstar/sdk/Graphemes.kt", "com/harkstar/sdk/Graphemes.jvmShared.kt")
 }
 
 dependencies {
