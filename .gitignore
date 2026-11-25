@@ -8,3 +8,7 @@ build/
 .swiftpm/
 xcuserdata/
 .dart_tool/
+
+# The Android sample's server and Firebase settings (samples/android/build.gradle.kts).
+samples/android/harkstar.properties
+samples/android/google-services.json
