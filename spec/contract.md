@@ -319,8 +319,9 @@ delegate on iOS — forwards them instead, through `setPushToken` and `handleNot
 each library connects, how a notification is shown while the app is in the foreground, and who asks
 for permission is that library's design, documented with it. What it reports is this contract.
 
-On iOS, images in notifications need a notification service extension; the iOS library ships one
-the app adds as a target.
+A notification looks the same whether the app is open or not: a library that shows one itself, in
+the foreground, shows its image too. On iOS, images in notifications need a notification service
+extension; the iOS library ships one the app adds as a target.
 
 ## 9. Push tokens, and signing out
 

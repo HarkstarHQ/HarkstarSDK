@@ -38,6 +38,7 @@ public open class HarkstarMessagingService : FirebaseMessagingService() {
             body = notification.body,
             channelId = notification.channelId,
             color = notification.color,
+            image = notification.imageUrl?.toString(),
             data = message.data,
             messageId = messageId,
         )

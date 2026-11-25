@@ -8,6 +8,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.os.Build
@@ -18,7 +20,7 @@ import androidx.core.content.ContextCompat
 
 /**
  * Shows a notification that arrived while the app was in the foreground — as Firebase would have
- * shown it in the background, from the same settings: the message's channel and colour, or the
+ * shown it in the background, from the same settings: the message's channel, colour and image, or the
  * app's Firebase defaults.
  */
 internal object Notifications {
@@ -26,6 +28,8 @@ internal object Notifications {
     private const val FALLBACK_CHANNEL = "fcm_fallback_notification_channel"
     private const val FALLBACK_CHANNEL_NAME = "Misc"
     private const val META = "com.google.firebase.messaging."
+    // A notification's picture is drawn at most a screen wide; decoded larger, it only costs memory.
+    private const val MAX_IMAGE_SIDE = 1024
 
     fun show(
         context: Context,
@@ -33,6 +37,7 @@ internal object Notifications {
         body: String?,
         channelId: String?,
         color: String?,
+        image: String?,
         data: Map<String, String>,
         messageId: String,
     ) {
@@ -67,6 +72,13 @@ internal object Notifications {
             .setAutoCancel(true)
             .setContentIntent(pending)
         color(context, color, meta)?.let(builder::setColor)
+        // As Firebase shows it: the picture expanded, and as a thumbnail beside the text until then.
+        // Without one — none sent, or it could not be fetched in time — the text alone, as before.
+        picture(image)?.let { bitmap ->
+            builder
+                .setLargeIcon(bitmap)
+                .setStyle(NotificationCompat.BigPictureStyle().bigPicture(bitmap).bigLargeIcon(null as Bitmap?))
+        }
         try {
             // Checked above. Declared by Firebase Messaging's own manifest, merged into the app's —
             // which lint, looking at the library alone, does not see.
@@ -76,6 +88,27 @@ internal object Notifications {
             // A permission withdrawn meanwhile, the system restarting: the notification is lost,
             // the app is not.
             Harkstar.warn("could not show a notification: $e")
+        }
+    }
+
+    /** The message's image, fetched ([ImageFetch]) and decoded no larger than it can be shown. */
+    private fun picture(url: String?): Bitmap? {
+        val bytes = ImageFetch.bytes(url) ?: return null
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / sample > MAX_IMAGE_SIDE || bounds.outHeight / sample > MAX_IMAGE_SIDE) {
+                sample *= 2
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        } catch (e: Exception) {
+            // Not an image Android can decode: shown without it.
+            null
+        } catch (e: OutOfMemoryError) {
+            // No memory to decode it in: shown without it, rather than taking the app down.
+            null
         }
     }
 
