@@ -2,7 +2,8 @@
 // or, with the two files below, against a real Harkstar server with real pushes.
 //
 //   harkstar.properties    `endpoint=https://ingest.example.com` and `apiKey=…`, from the project's
-//                          settings. Without it: the fake server, and a made-up key.
+//                          settings, and `applicationId=…` if the Firebase app was registered under
+//                          another package name. Without it: the fake server, and a made-up key.
 //   google-services.json   from the Firebase project whose service account the Harkstar project
 //                          holds. Without it: no Firebase, so no token and no real push.
 //
@@ -26,7 +27,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.harkstar.sample"
+        applicationId = server.getProperty("applicationId", "com.harkstar.sample")
         minSdk = 24
         targetSdk = 37
         versionCode = 1
