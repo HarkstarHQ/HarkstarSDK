@@ -30,6 +30,9 @@ internal object Notifications {
     private const val META = "com.google.firebase.messaging."
     // A notification's picture is drawn at most a screen wide; decoded larger, it only costs memory.
     private const val MAX_IMAGE_SIDE = 1024
+    // A megabyte of PNG can declare 30,000 pixels square; sampling bounds the memory, not the work
+    // of decompressing every row. Larger than this is not a notification picture: left out.
+    private const val MAX_IMAGE_PIXELS = 40_000_000L
 
     fun show(
         context: Context,
@@ -76,10 +79,17 @@ internal object Notifications {
         // As Firebase shows it: the picture expanded, and as a thumbnail beside the text until then.
         // Without one — none sent, or it could not be fetched in time — the text alone, as before.
         val withPicture = picture(image)?.let { bitmap ->
-            builder
-                .setLargeIcon(bitmap)
-                .setStyle(NotificationCompat.BigPictureStyle().bigPicture(bitmap).bigLargeIcon(null as Bitmap?))
-                .build()
+            try {
+                builder
+                    .setLargeIcon(bitmap)
+                    .setStyle(NotificationCompat.BigPictureStyle().bigPicture(bitmap).bigLargeIcon(null as Bitmap?))
+                    .build()
+            } catch (e: Exception) {
+                null
+            } catch (e: OutOfMemoryError) {
+                // The thumbnail is a scaled copy: no memory for it, and the text alone is shown.
+                null
+            }
         }
         // If the system refuses the one with a picture, the text alone; if it refuses that too — a
         // permission withdrawn meanwhile, the system restarting — the notification is lost, the app
@@ -97,27 +107,37 @@ internal object Notifications {
         } catch (e: Exception) {
             Harkstar.warn("could not show a notification: $e")
             false
+        } catch (e: OutOfMemoryError) {
+            Harkstar.warn("could not show a notification: $e")
+            false
         }
 
-    /** The message's image, fetched ([ImageFetch]) and decoded no larger than it can be shown. */
-    private fun picture(url: String?): Bitmap? {
-        val bytes = ImageFetch.bytes(url) ?: return null
-        return try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    /**
+     * The message's image, fetched and decoded within [ImageFetch]'s deadline, no larger than it can
+     * be shown.
+     */
+    private fun picture(url: String?): Bitmap? = ImageFetch.fetch(url) { bytes -> decode(bytes) }
+
+    private fun decode(bytes: ByteArray): Bitmap? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val width = bounds.outWidth.toLong()
+        val height = bounds.outHeight.toLong()
+        if (width <= 0 || height <= 0 || width * height > MAX_IMAGE_PIXELS) {
+            null
+        } else {
             var sample = 1
             while (bounds.outWidth / sample > MAX_IMAGE_SIDE || bounds.outHeight / sample > MAX_IMAGE_SIDE) {
                 sample *= 2
             }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-        } catch (e: Exception) {
-            // Not an image Android can decode: shown without it.
-            null
-        } catch (e: OutOfMemoryError) {
-            // No memory to decode it in: shown without it, rather than taking the app down.
-            null
         }
+    } catch (e: Exception) {
+        // Not an image Android can decode: shown without it.
+        null
+    } catch (e: OutOfMemoryError) {
+        // No memory to decode it in: shown without it, rather than taking the app down.
+        null
     }
 
     /** The message's channel if the app created it, then the app's Firebase default, then Firebase's fallback. */

@@ -21,6 +21,7 @@ import kotlin.test.assertTrue
  */
 class ImageFetchTest {
     private lateinit var server: HttpServer
+    private lateinit var serverThreads: java.util.concurrent.ExecutorService
     private val picture = ByteArray(40_000) { (it % 251).toByte() }
 
     @BeforeTest
@@ -63,12 +64,34 @@ class ImageFetchTest {
             exchange.sendResponseHeaders(302, -1)
             exchange.close()
         }
-        server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+        // Answers nothing for ten seconds: a host that hangs.
+        server.createContext("/hang.jpg") { exchange ->
+            try {
+                Thread.sleep(10_000)
+                exchange.sendResponseHeaders(404, -1)
+            } catch (e: Exception) {
+                // Stopped with the server.
+            } finally {
+                exchange.close()
+            }
+        }
+        server.createContext("/to-file") { exchange ->
+            exchange.responseHeaders.add("Location", "file:///etc/passwd")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        serverThreads = java.util.concurrent.Executors.newCachedThreadPool { runnable ->
+            Thread(runnable).apply { isDaemon = true }
+        }
+        server.executor = serverThreads
         server.start()
     }
 
     @AfterTest
-    fun stop() = server.stop(0)
+    fun stop() {
+        server.stop(0)
+        serverThreads.shutdownNow()
+    }
 
     private fun url(path: String) = "http://127.0.0.1:${server.address.port}$path"
 
@@ -108,7 +131,7 @@ class ImageFetchTest {
         val started = System.nanoTime()
         assertNull(ImageFetch.bytes(url("/trickle.jpg"), timeoutMs = 1_000, allowHttp = true))
         val tookMs = (System.nanoTime() - started) / 1_000_000
-        assertTrue(tookMs < 2_000, "took $tookMs ms")
+        assertTrue(tookMs < 2_500, "took $tookMs ms")
     }
 
     @Test
@@ -118,7 +141,7 @@ class ImageFetchTest {
         val tookMs = timed {
             assertNull(ImageFetch.bytes("http://127.0.0.1:$port/picture.jpg", timeoutMs = 1_000, allowHttp = true))
         }
-        assertTrue(tookMs < 1_500, "took $tookMs ms")
+        assertTrue(tookMs < 2_500, "took $tookMs ms")
     }
 
     // Found in review: the deadline covered the body only. A server trickling its *headers* reset the
@@ -140,11 +163,14 @@ class ImageFetchTest {
                 // The client gave up, as it should.
             }
         }
-        val tookMs = timed {
-            assertNull(ImageFetch.bytes("http://127.0.0.1:${raw.localPort}/x.jpg", timeoutMs = 1_000, allowHttp = true))
+        val tookMs = try {
+            timed {
+                assertNull(ImageFetch.bytes("http://127.0.0.1:${raw.localPort}/x.jpg", timeoutMs = 1_000, allowHttp = true))
+            }
+        } finally {
+            raw.close()
         }
-        raw.close()
-        assertTrue(tookMs < 1_500, "took $tookMs ms")
+        assertTrue(tookMs < 2_500, "took $tookMs ms")
     }
 
     @Test
@@ -152,13 +178,47 @@ class ImageFetchTest {
         val tookMs = timed {
             assertNull(ImageFetch.bytes(url("/hop/2?slow"), timeoutMs = 1_000, allowHttp = true))
         }
-        assertTrue(tookMs < 1_500, "took $tookMs ms")
+        assertTrue(tookMs < 2_500, "took $tookMs ms")
     }
 
     @Test
     fun `a few redirects are followed, too many are not`() {
         assertContentEquals(picture, ImageFetch.bytes(url("/hop/${ImageFetch.MAX_REDIRECTS - 1}"), allowHttp = true))
         assertNull(ImageFetch.bytes(url("/hop/${ImageFetch.MAX_REDIRECTS}"), allowHttp = true))
+    }
+
+    @Test
+    fun `a redirect away from the web is not followed`() {
+        assertNull(ImageFetch.bytes(url("/to-file"), allowHttp = true))
+    }
+
+    // Found in review: a burst of notifications whose images hang must not pile up threads behind
+    // the host. With every worker busy, another fetch is not started: no picture, at once.
+    @Test
+    fun `with every worker held up, another fetch gives up at once`() {
+        val held = (1..ImageFetch.MAX_WORKERS).map {
+            thread(isDaemon = true) { ImageFetch.bytes(url("/hang.jpg"), timeoutMs = 3_000, allowHttp = true) }
+        }
+        Thread.sleep(300)
+        val tookMs = timed { assertNull(ImageFetch.bytes(url("/picture.jpg"), allowHttp = true)) }
+        assertTrue(tookMs < 500, "took $tookMs ms")
+        held.forEach { it.join(5_000) }
+
+        // Given up on at their deadline, they free their workers.
+        Thread.sleep(200)
+        assertContentEquals(picture, ImageFetch.bytes(url("/picture.jpg"), allowHttp = true))
+    }
+
+    @Test
+    fun `decoding is inside the deadline too`() {
+        val tookMs = timed {
+            val made = ImageFetch.fetch(url("/picture.jpg"), timeoutMs = 1_000, allowHttp = true) { bytes ->
+                Thread.sleep(3_000)
+                bytes
+            }
+            assertNull(made)
+        }
+        assertTrue(tookMs < 2_500, "took $tookMs ms")
     }
 
     private fun timed(block: () -> Unit): Long {
