@@ -34,8 +34,10 @@ Harkstar.reset()                                                          // on 
 The library gets the push token from Firebase, shows notifications that arrive while the app is open,
 and notices when a notification is tapped — with no more code. In the background Firebase shows a
 notification itself; while the app is open the library shows it the same way, with its channel,
-colour and image. An image is fetched over https within five seconds and a megabyte, as Firebase
-does; one that cannot be is left out, and the notification shown without it.
+colour and image. An image is fetched over https only, within five seconds and a megabyte, following
+at most three redirects; one that cannot be is left out, and the notification shown without it.
+Firebase, in the background, also shows `http://` images where the app allows cleartext — so serve
+campaign images over https, and they look the same open or closed.
 
 **Deeplinks.** A tapped notification's deeplink opens in your app with an `ACTION_VIEW` intent —
 only in an activity any other app could open itself: exported, and asking no permission. When that

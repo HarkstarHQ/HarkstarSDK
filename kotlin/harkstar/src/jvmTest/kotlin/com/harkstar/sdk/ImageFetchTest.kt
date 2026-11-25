@@ -2,6 +2,8 @@ package com.harkstar.sdk
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -51,6 +53,15 @@ class ImageFetchTest {
             } catch (e: Exception) {
                 // The client gave up, as it should.
             }
+        }
+        // Redirects: /hop/N goes to /hop/N-1, and /hop/0 to the picture; `slow` waits before each.
+        server.createContext("/hop/") { exchange ->
+            val n = exchange.requestURI.path.removePrefix("/hop/").toInt()
+            if (exchange.requestURI.query == "slow") Thread.sleep(600)
+            val next = if (n == 0) "/picture.jpg" else "/hop/${n - 1}?${exchange.requestURI.query ?: ""}"
+            exchange.responseHeaders.add("Location", next)
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
         }
         server.executor = java.util.concurrent.Executors.newCachedThreadPool()
         server.start()
@@ -104,6 +115,55 @@ class ImageFetchTest {
     fun `nothing listening is no picture, quickly`() {
         val port = server.address.port
         server.stop(0)
-        assertNull(ImageFetch.bytes("http://127.0.0.1:$port/picture.jpg", timeoutMs = 1_000, allowHttp = true))
+        val tookMs = timed {
+            assertNull(ImageFetch.bytes("http://127.0.0.1:$port/picture.jpg", timeoutMs = 1_000, allowHttp = true))
+        }
+        assertTrue(tookMs < 1_500, "took $tookMs ms")
+    }
+
+    // Found in review: the deadline covered the body only. A server trickling its *headers* reset the
+    // read timeout with every byte, and held the thread Firebase shows every notification on.
+    @Test
+    fun `headers trickled a byte at a time are given up on at the deadline`() {
+        val raw = ServerSocket(0)
+        thread(isDaemon = true) {
+            try {
+                raw.accept().use { socket ->
+                    val out = socket.getOutputStream()
+                    for (byte in "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\n\r\n".toByteArray()) {
+                        out.write(byte.toInt())
+                        out.flush()
+                        Thread.sleep(300)
+                    }
+                }
+            } catch (e: Exception) {
+                // The client gave up, as it should.
+            }
+        }
+        val tookMs = timed {
+            assertNull(ImageFetch.bytes("http://127.0.0.1:${raw.localPort}/x.jpg", timeoutMs = 1_000, allowHttp = true))
+        }
+        raw.close()
+        assertTrue(tookMs < 1_500, "took $tookMs ms")
+    }
+
+    @Test
+    fun `a slow chain of redirects is given up on at the deadline, not per hop`() {
+        val tookMs = timed {
+            assertNull(ImageFetch.bytes(url("/hop/2?slow"), timeoutMs = 1_000, allowHttp = true))
+        }
+        assertTrue(tookMs < 1_500, "took $tookMs ms")
+    }
+
+    @Test
+    fun `a few redirects are followed, too many are not`() {
+        assertContentEquals(picture, ImageFetch.bytes(url("/hop/${ImageFetch.MAX_REDIRECTS - 1}"), allowHttp = true))
+        assertNull(ImageFetch.bytes(url("/hop/${ImageFetch.MAX_REDIRECTS}"), allowHttp = true))
+    }
+
+    private fun timed(block: () -> Unit): Long {
+        val started = System.nanoTime()
+        block()
+        return (System.nanoTime() - started) / 1_000_000
     }
 }

@@ -72,24 +72,32 @@ internal object Notifications {
             .setAutoCancel(true)
             .setContentIntent(pending)
         color(context, color, meta)?.let(builder::setColor)
+        val text = builder.build()
         // As Firebase shows it: the picture expanded, and as a thumbnail beside the text until then.
         // Without one — none sent, or it could not be fetched in time — the text alone, as before.
-        picture(image)?.let { bitmap ->
+        val withPicture = picture(image)?.let { bitmap ->
             builder
                 .setLargeIcon(bitmap)
                 .setStyle(NotificationCompat.BigPictureStyle().bigPicture(bitmap).bigLargeIcon(null as Bitmap?))
+                .build()
         }
-        try {
-            // Checked above. Declared by Firebase Messaging's own manifest, merged into the app's —
-            // which lint, looking at the library alone, does not see.
-            @SuppressLint("MissingPermission")
-            manager.notify(messageId.hashCode(), builder.build())
-        } catch (e: Exception) {
-            // A permission withdrawn meanwhile, the system restarting: the notification is lost,
-            // the app is not.
-            Harkstar.warn("could not show a notification: $e")
-        }
+        // If the system refuses the one with a picture, the text alone; if it refuses that too — a
+        // permission withdrawn meanwhile, the system restarting — the notification is lost, the app
+        // is not.
+        if (withPicture == null || !post(manager, messageId, withPicture)) post(manager, messageId, text)
     }
+
+    private fun post(manager: NotificationManagerCompat, messageId: String, notification: android.app.Notification): Boolean =
+        try {
+            // Checked in show(). Declared by Firebase Messaging's own manifest, merged into the
+            // app's — which lint, looking at the library alone, does not see.
+            @SuppressLint("MissingPermission")
+            manager.notify(messageId.hashCode(), notification)
+            true
+        } catch (e: Exception) {
+            Harkstar.warn("could not show a notification: $e")
+            false
+        }
 
     /** The message's image, fetched ([ImageFetch]) and decoded no larger than it can be shown. */
     private fun picture(url: String?): Bitmap? {
