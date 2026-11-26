@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Every check the iOS library has, on this Mac — what CI will run once the repository is public.
 #
 #   scripts/check-ios.sh           all of it: the core, the builds, and the sample on the Simulator
@@ -7,7 +7,8 @@
 # Needs Xcode and Node 20+. The Simulator part boots an iPhone simulator, runs the sample's UI tests
 # against the conformance fake server, and sends it Firebase-shaped notifications with
 # `xcrun simctl push` while they run — a UI test cannot send one itself.
-set -eu
+# pipefail: a failing test must fail the script, though its output is filtered through grep.
+set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$(pwd)
 derived=${DERIVED_DATA:-/tmp/harkstar-check-ios}
@@ -65,9 +66,14 @@ xcodebuild -project samples/ios/HarkstarSample.xcodeproj -scheme HarkstarSample 
 step "What the fake server heard"
 curl -s "localhost:$port/_control/requests" | node -e '
   const requests = JSON.parse(require("fs").readFileSync(0, "utf8"))
-  const opens = requests.flatMap(r => r.events).filter(e => e.event === "$notification_opened")
-  console.log(`${requests.length} requests, ${opens.length} opens`)
-  if (opens.length < 4 || opens.some(e => e.context.campaign_id !== "cmp_sample")) { console.error("expected an open per tap, each with its campaign"); process.exit(1) }'
+  const events = requests.flatMap(r => r.events)
+  const opens = events.filter(e => e.event === "$notification_opened")
+  const starts = events.filter(e => e.type === "identify")
+  console.log(`${requests.length} requests, ${starts.length} identifies, ${opens.length} opens`)
+  // Every launch starts with an identify — in a SwiftUI app, whose scenes keep the app in the
+  // background during didFinishLaunching, as much as in any other.
+  if (starts.length < 7) { console.error("expected an identify at the start of every launch"); process.exit(1) }
+  if (opens.length < 5 || opens.some(e => e.context.campaign_id !== "cmp_sample")) { console.error("expected an open per tap, each with its campaign"); process.exit(1) }'
 violations=$(curl -s "localhost:$port/_control/violations")
 [ "$violations" = "[]" ] || { echo "contract violations: $violations"; exit 1; }
 echo "no contract violations"

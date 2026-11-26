@@ -16,6 +16,7 @@ package final class FileStorage: Storage {
     private let state: URL
     private let log: URL
     private let files = FileManager.default
+    private var excluded = false
 
     package init(directory: URL) {
         self.directory = directory
@@ -32,7 +33,21 @@ package final class FileStorage: Storage {
 
     package func loadState() throws -> String? {
         guard files.fileExists(atPath: state.path) else { return nil }
-        return try String(contentsOf: state, encoding: .utf8)
+        do {
+            return try String(contentsOf: state, encoding: .utf8)
+        } catch {
+            throw Self.locked(error) ? StorageUnavailable(error) : error
+        }
+    }
+
+    /// Whether a read failed because the system has the file locked — data protection, before the
+    /// phone is first unlocked after a restart — rather than because anything is wrong with it.
+    static func locked(_ error: Error) -> Bool {
+        let error = error as NSError
+        if error.domain == NSCocoaErrorDomain, error.code == NSFileReadNoPermissionError { return true }
+        if error.domain == NSPOSIXErrorDomain, [Int(EPERM), Int(EACCES)].contains(error.code) { return true }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? Error { return locked(underlying) }
+        return false
     }
 
     package func saveState(_ value: String) throws { try replace(state, value) }
@@ -40,7 +55,12 @@ package final class FileStorage: Storage {
     // A line at a time: a long queue's log is megabytes, never held whole as one string.
     package func readLog(_ line: (String) -> Void) throws {
         guard files.fileExists(atPath: log.path) else { return }
-        let handle = try FileHandle(forReadingFrom: log)
+        let handle: FileHandle
+        do {
+            handle = try FileHandle(forReadingFrom: log)
+        } catch {
+            throw Self.locked(error) ? StorageUnavailable(error) : error
+        }
         defer { try? handle.close() }
         var buffer = Data()
         while true {
@@ -48,10 +68,14 @@ package final class FileStorage: Storage {
             // error, which nothing in Swift can catch, and which would crash the app.
             guard let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty else { break }
             buffer.append(chunk)
-            while let newline = buffer.firstIndex(of: 0x0A) {
-                line(String(decoding: buffer[buffer.startIndex ..< newline], as: UTF8.self))
-                buffer.removeSubrange(buffer.startIndex ... newline)
+            // Every whole line in the buffer, then what is left kept for the next chunk — moved once
+            // per chunk, not once per line.
+            var start = buffer.startIndex
+            while let newline = buffer[start...].firstIndex(of: 0x0A) {
+                line(String(decoding: buffer[start ..< newline], as: UTF8.self))
+                start = buffer.index(after: newline)
             }
+            buffer = Data(buffer[start...])
         }
         if !buffer.isEmpty { line(String(decoding: buffer, as: UTF8.self)) }
     }
@@ -77,13 +101,19 @@ package final class FileStorage: Storage {
         try Data(value.utf8).write(to: file, options: .atomic)
     }
 
-    /// Creates the directory, excluded from backups, the first time it is needed.
+    /// Creates the directory the first time it is needed, and excludes it from backups — checked once
+    /// a run, so an exclusion that failed once is tried again rather than left undone.
     private func prepare() throws {
-        if files.fileExists(atPath: directory.path) { return }
-        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        if excluded { return }
+        if !files.fileExists(atPath: directory.path) {
+            try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
         var url = directory
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try url.setResourceValues(values)
+        if try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup != true {
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try url.setResourceValues(values)
+        }
+        excluded = true
     }
 }

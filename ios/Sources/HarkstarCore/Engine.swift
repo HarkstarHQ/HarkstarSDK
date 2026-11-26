@@ -63,6 +63,8 @@ package final class Engine: @unchecked Sendable {
     private static let recentOpens = 50
     private static let maxName = 128
     private static let maxId = 255
+    /// The longest a setting in seconds is taken as — a day — so no setting can overflow a sum.
+    private static let maxSettingSeconds = 86400
 
     private let config: Configuration
     private let device: Device
@@ -73,7 +75,6 @@ package final class Engine: @unchecked Sendable {
     private let ids: Ids
     private let random: Randomness
     private let log: Log
-    private let encoder = Coding.encoder()
 
     /// Guards everything below: held briefly, never across a request.
     private let stateLock = NSLock()
@@ -116,9 +117,9 @@ package final class Engine: @unchecked Sendable {
         self.ids = ids
         self.random = random
         self.log = log
-        var state = Engine.load(storage, log) ?? State(anonymousId: ids.uuid())
+        var state = try Engine.load(storage, log) ?? State(anonymousId: ids.uuid())
         let queue = QueueLog(storage: storage, log: log)
-        queue.load()
+        try queue.load()
         // Opted out, the queue is empty: a clear the last run could not save is made now.
         if state.optedOut, !queue.isEmpty { queue.clear() }
         queue.commit()
@@ -133,10 +134,13 @@ package final class Engine: @unchecked Sendable {
         lastFlushAt = clock.nowMillis()
     }
 
-    private static func load(_ storage: Storage, _ log: Log) -> State? {
+    private static func load(_ storage: Storage, _ log: Log) throws -> State? {
         let text: String?
         do {
             text = try storage.loadState()
+        } catch let error as StorageUnavailable {
+            // Not damaged, only unreadable for now: starting afresh would later overwrite the person.
+            throw error
         } catch {
             log.warn("could not read the library's store, starting afresh: \(error)")
             return nil
@@ -423,11 +427,7 @@ package final class Engine: @unchecked Sendable {
                 pushToken: withToken ? s.pushToken : nil
             )
         )
-        guard let encoded = try? encoder.encode(event) else {
-            log.warn("dropped \(name ?? type): it could not be written as JSON")
-            return nil
-        }
-        if encoded.count > Engine.maxEventBytes {
+        if event.jsonData.count > Engine.maxEventBytes {
             log.warn("dropped \(name ?? type): larger than 32 KB")
             return nil
         }
@@ -451,9 +451,9 @@ package final class Engine: @unchecked Sendable {
     /// Saves what this call changed: the state first, then the queue's log (see `QueueLog`). With the
     /// lock held; every change to the state or the queue is followed by it, in the same hold.
     private func persist() {
-        let text = (try? encoder.encode(state)).flatMap { String(data: $0, encoding: .utf8) }
+        let text = JSONText.string(state.json)
         // Most calls only queue an event: the state is unchanged, and not written again.
-        if let text, text != savedState {
+        if text != savedState {
             do {
                 try storage.saveState(text)
                 savedState = text
@@ -477,7 +477,7 @@ package final class Engine: @unchecked Sendable {
         return locked {
             if queue.isEmpty { return false }
             if retryAt != 0 { return now >= retryAt }
-            return now - lastFlushAt >= Int64(config.flushIntervalSeconds) * 1000
+            return now - lastFlushAt >= Int64(min(config.flushIntervalSeconds, Engine.maxSettingSeconds)) * 1000
         }
     }
 
@@ -557,17 +557,14 @@ package final class Engine: @unchecked Sendable {
     }
 
     private func send(_ batch: [Event]) async -> Outcome {
-        guard let body = try? encoder.encode(Batch(batch: batch)) else {
-            log.warn("could not write a batch as JSON: dropping it")
-            return .remove
-        }
+        let body = Batch(batch: batch).jsonData
         log.debug("sending \(batch.count) events: \(String(data: body, encoding: .utf8) ?? "")")
         let answer = await transport.post(
             url: "\(config.endpoint)/v1/ingest",
             apiKey: config.apiKey,
             body: body,
             gzip: body.count > Engine.compressOverBytes,
-            timeoutMillis: Int64(config.requestTimeoutSeconds) * 1000
+            timeoutMillis: Int64(min(config.requestTimeoutSeconds, Engine.maxSettingSeconds)) * 1000
         )
         let text = answer.body ?? ""
         guard let status = answer.status else {
@@ -598,7 +595,9 @@ package final class Engine: @unchecked Sendable {
             return .remove
         case 408, 429, 500...:
             log.debug("the server is busy (\(status)): keeping the batch")
-            backoff(answer.retryAfterSeconds.flatMap { $0 > 0 ? $0 * 1000 : nil })
+            // Capped before it is multiplied: Swift traps on overflow, and a header is whatever a
+            // server or a proxy sends.
+            backoff(answer.retryAfterSeconds.flatMap { $0 > 0 ? min($0, Engine.retryAfterCapMs / 1000) * 1000 : nil })
             return .keep
         default:
             // A 404, a redirect, a 200 — not Harkstar answering: a proxy, a wrong endpoint, a deploy in

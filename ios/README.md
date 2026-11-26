@@ -81,23 +81,33 @@ hide them on some screens — a chat, a checkout — switch it off and on again:
 Harkstar.showForegroundNotifications = false
 ```
 
-**Deeplinks.** A tapped notification's deeplink opens within your app: a link in one of the app's own
-URL schemes (`CFBundleURLTypes`) is opened, reaching your `onOpenURL` or `application(_:open:)`; an
-`https` link only as a universal link of an app — never in Safari. Any other is not opened, and a
-warning says so. To route links yourself — which a SwiftUI navigation stack, React Native or Flutter
-wants:
+Switched off, it wins over your own notification delegate, if you have one: a Harkstar notification
+is not shown, whatever your delegate would have said. Switched on, your delegate decides.
+
+**Deeplinks.** A tapped notification's deeplink opens within your app when it is in one of the
+app's own URL schemes (`CFBundleURLTypes`), reaching your `onOpenURL` or `application(_:open:)`. An
+`https` link is not opened by the library — iOS would give it to whichever app claims its domain, or
+Safari — and a warning says so. To route links yourself, `https` ones included — which a SwiftUI
+navigation stack, React Native or Flutter wants:
 
 ```swift
 Harkstar.onDeeplink = { url in … }   // on the main thread; the library then opens nothing
 ```
 
+The library opens the link even when your own notification delegate also hears the tap; if your
+delegate already routes the `deeplink` key, set `onDeeplink` to stop the library opening it too.
+
 Treat the `url` as untrusted input, as you would a link from a web page.
 
 **If your app has its own notification delegate.** iOS has one `UNUserNotificationCenter` delegate.
 The library does not take it from you: it stands in front of whatever delegate is there — yours, or
-`firebase_messaging`'s, or Expo's — and passes every call on to it, putting itself back in front if
-you set your delegate after `initialize`. Your delegate keeps working as before, and decides how
-notifications look while the app is open. The library only also notices taps.
+`firebase_messaging`'s, or Expo's — and passes every call on to it. A delegate set after
+`initialize` is wrapped too: one set later in `didFinishLaunching` before the tap that launched the
+app arrives, one set later still within a few seconds, while the app is open. A delegate that itself
+wraps the library's, as `firebase_messaging` does, keeps the ones before it in the chain: every
+delegate hears each call once. Your delegate keeps working as before, and decides how notifications
+look while the app is open (unless `showForegroundNotifications` is off); the library also counts
+taps and opens their deeplinks (see Deeplinks).
 
 To keep the library out of the delegate altogether, start it with `autoNotifications: false`, and
 forward from yours:
@@ -125,12 +135,15 @@ app that turns it on; the library says so in a warning.
 sends; problems you need to know about — a revoked key, Firebase not set up, dropped events — are
 logged whether or not it is on. Filter Console.app on the subsystem `com.harkstar.sdk`.
 
-**From Objective-C.** Everything is visible: `[Harkstar initializeWithApiKey:…]`,
+**From Objective-C.** Everything is visible, with every argument spelled out — Objective-C has no
+defaults: `[Harkstar initializeWithApiKey:endpoint:flushAt:flushInterval:maxQueueSize:requestTimeout:debug:autoNotifications:]`,
 `[Harkstar trackEvent:properties:]`, `[Harkstar identify:traits:userHash:]`, and
 `Harkstar.libraryVersion` — `version` is NSObject's own.
 
 **Storage.** The queue and the library's state live in `Library/Application Support/harkstar`,
 excluded from iCloud backups and device-to-device moves, so two phones never share one device record.
+An app launched in the background before the phone is first unlocked after a restart cannot read
+them yet; the library then waits — calls queued in memory — and starts when the phone is unlocked.
 
 ## Developing
 

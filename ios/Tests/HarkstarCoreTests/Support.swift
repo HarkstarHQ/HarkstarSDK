@@ -84,23 +84,26 @@ struct Seen: CustomStringConvertible {
 final class SlowServer: Transport, @unchecked Sendable {
     private let lock = NSLock()
     private var kept: [[Seen]] = []
+    private var bodies: [String] = []
     let delayMillis: UInt64
 
     init(delayMillis: UInt64 = 200) { self.delayMillis = delayMillis }
 
     var requests: [[Seen]] { lock.lock(); defer { lock.unlock() }; return kept }
+    var lastBody: String? { lock.lock(); defer { lock.unlock() }; return bodies.last }
     var events: [Seen] { requests.flatMap { $0 } }
 
     func post(url: String, apiKey: String, body: Data, gzip: Bool, timeoutMillis: Int64) async -> Answer {
         if delayMillis > 0 { try? await Task.sleep(nanoseconds: delayMillis * 1_000_000) }
         let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
-        keep((object?["batch"] as? [[String: Any]] ?? []).map(Seen.init))
+        keep((object?["batch"] as? [[String: Any]] ?? []).map(Seen.init), String(decoding: body, as: UTF8.self))
         return Answer(status: 202, retryAfterSeconds: nil, body: "{}")
     }
 
-    private func keep(_ batch: [Seen]) {
+    private func keep(_ batch: [Seen], _ body: String) {
         lock.lock()
         kept.append(batch)
+        bodies.append(body)
         lock.unlock()
     }
 }
@@ -128,12 +131,12 @@ func makeEngine(_ storage: Storage, transport: Transport = Offline(), log: Log =
 /// What the log holds, read back as a new run would.
 func reloaded(_ storage: Storage) -> [String?] {
     let queue = QueueLog(storage: storage, log: KeptLog())
-    queue.load()
+    try? queue.load()
     return queue.items().map { $0.event.event }
 }
 
 func reloadedItems(_ storage: Storage) -> [Queued] {
     let queue = QueueLog(storage: storage, log: KeptLog())
-    queue.load()
+    try? queue.load()
     return queue.items()
 }

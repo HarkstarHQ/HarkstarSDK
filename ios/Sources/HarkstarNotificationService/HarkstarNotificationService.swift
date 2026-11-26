@@ -25,11 +25,14 @@ open class HarkstarNotificationService: UNNotificationServiceExtension, @uncheck
     public static let maxImageBytes = 1024 * 1024
     /// How long fetching an image may take, all of it: five seconds, as on Android.
     public static let imageTimeout: TimeInterval = 5
+    /// The most redirects followed to an image, each to https: three, as on Android.
+    public static let maxRedirects = 3
 
     private let lock = NSLock()
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var content: UNMutableNotificationContent?
     private var task: URLSessionDataTask?
+    private var delivered = false
 
     override open func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
         guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
@@ -63,9 +66,10 @@ open class HarkstarNotificationService: UNNotificationServiceExtension, @uncheck
         deliver()
     }
 
+    /// Adds the image — unless the content has gone to iOS already, which must not see it change.
     private func attach(_ attachment: UNNotificationAttachment) {
         lock.lock()
-        content?.attachments = [attachment]
+        if !delivered { content?.attachments = [attachment] }
         lock.unlock()
     }
 
@@ -75,6 +79,7 @@ open class HarkstarNotificationService: UNNotificationServiceExtension, @uncheck
         let handler = contentHandler
         let content = self.content
         contentHandler = nil
+        delivered = true
         lock.unlock()
         if let handler, let content { handler(content) }
     }
@@ -91,12 +96,8 @@ open class HarkstarNotificationService: UNNotificationServiceExtension, @uncheck
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = Self.imageTimeout
         configuration.timeoutIntervalForResource = Self.imageTimeout
-        let session = URLSession(configuration: configuration)
-        let task = session.dataTask(with: url) { data, response, error in
-            session.finishTasksAndInvalidate()
-            guard error == nil, let data, !data.isEmpty, data.count <= Self.maxImageBytes,
-                  let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode),
-                  let type = Self.imageType(http.mimeType, url) else {
+        let download = ImageDownload { data, response in
+            guard let data, let response, let type = Self.imageType(response.mimeType, url) else {
                 completion(nil)
                 return
             }
@@ -111,8 +112,11 @@ open class HarkstarNotificationService: UNNotificationServiceExtension, @uncheck
                 completion(nil)
             }
         }
+        let session = URLSession(configuration: configuration, delegate: download, delegateQueue: nil)
+        let task = session.dataTask(with: url)
         remember(task)
         task.resume()
+        session.finishTasksAndInvalidate()
     }
 
     private func remember(_ task: URLSessionDataTask) {
@@ -125,6 +129,48 @@ open class HarkstarNotificationService: UNNotificationServiceExtension, @uncheck
     private static func imageType(_ mime: String?, _ url: URL) -> UTType? {
         let candidates = [mime.flatMap { UTType(mimeType: $0) }, UTType(filenameExtension: url.pathExtension)]
         return candidates.compactMap { $0 }.first { $0.conforms(to: .image) }
+    }
+}
+/// One image's download, held to the limits as it arrives — the size before it is all in memory, not
+/// after — and to https redirects, three at most.
+private final class ImageDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let done: @Sendable (Data?, HTTPURLResponse?) -> Void
+    private var data = Data()
+    private var response: HTTPURLResponse?
+    private var redirects = 0
+    private var finished = false
+
+    init(_ done: @escaping @Sendable (Data?, HTTPURLResponse?) -> Void) { self.done = done }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode),
+              http.expectedContentLength <= Int64(HarkstarNotificationService.maxImageBytes) else {
+            completionHandler(.cancel)
+            return
+        }
+        self.response = http
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        self.data.append(data)
+        // Longer than it said, or it said nothing: stopped as soon as it is too big.
+        if self.data.count > HarkstarNotificationService.maxImageBytes { dataTask.cancel() }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        redirects += 1
+        let https = request.url?.scheme?.lowercased() == "https"
+        completionHandler(redirects <= HarkstarNotificationService.maxRedirects && https ? request : nil)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard !finished else { return }
+        finished = true
+        let complete = error == nil && !data.isEmpty && data.count <= HarkstarNotificationService.maxImageBytes
+        done(complete ? data : nil, complete ? response : nil)
     }
 }
 #endif

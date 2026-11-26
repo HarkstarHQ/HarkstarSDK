@@ -32,17 +32,18 @@ public final class Harkstar: NSObject {
     /// `libraryVersion` in Objective-C: `version` is NSObject's own.
     @objc(libraryVersion) public static let version = "0.1.0"
 
-    fileprivate static let runtime = Runtime()
+    static let runtime = Runtime()
 
     override private init() {}
 
     // — configuration —
 
-    /// Where a tapped notification's deeplink goes. Unset, the library opens it within the app: a link
-    /// in one of the app's own URL schemes, or an `https` link as a universal link — never in Safari or
-    /// another app. Set, the library opens nothing and hands the link here, on the main thread — what a
-    /// React Native or Flutter router needs. Either way the link is untrusted input: check it as you
-    /// would any URL from outside (contract §8).
+    /// Where a tapped notification's deeplink goes. Unset, the library opens a link in one of the app's
+    /// own URL schemes (`CFBundleURLTypes`), which reaches the app's `onOpenURL` — and no other: an
+    /// `https` link could open in another app that claims it, so the app routes those itself, here. Set,
+    /// the library opens nothing and hands every link here, on the main thread — what a SwiftUI
+    /// navigation stack, React Native or Flutter router needs. Either way the link is untrusted input:
+    /// check it as you would any URL from outside (contract §8).
     @objc public static var onDeeplink: (@MainActor @Sendable (URL) -> Void)? {
         get { runtime.onDeeplink }
         set { runtime.onDeeplink = newValue }
@@ -80,10 +81,10 @@ public final class Harkstar: NSObject {
         let config = Configuration(
             apiKey: apiKey.trimmingCharacters(in: .whitespacesAndNewlines),
             endpoint: endpoint.hasSuffix("/") ? String(endpoint.dropLast()) : endpoint,
-            flushAt: max(1, flushAt),
-            flushIntervalSeconds: max(1, flushInterval),
-            maxQueueSize: max(1, maxQueueSize),
-            requestTimeoutSeconds: max(1, requestTimeout)
+            flushAt: min(max(1, flushAt), 10000),
+            flushIntervalSeconds: min(max(1, flushInterval), 86400),
+            maxQueueSize: min(max(1, maxQueueSize), 1_000_000),
+            requestTimeoutSeconds: min(max(1, requestTimeout), 600)
         )
         if config.apiKey.hasPrefix("sk_") {
             let message = SecretKeyError().description
@@ -214,7 +215,15 @@ final class Runtime: @unchecked Sendable {
     private var waiting: [@Sendable (Engine) -> Bool] = []
     private var warnedWaiting = false
     private var ticker: DispatchSourceTimer?
-    private var log: Log = AppleLog(verbose: false)
+    private var _log = AppleLog(verbose: false)
+    /// Read on the main thread and the queue alike, so behind the lock.
+    private var log: AppleLog {
+        get { locked { _log } }
+        set { locked { _log = newValue } }
+    }
+    private var delegateCheck: Timer?
+    // Touched on the main thread only.
+    private var unlockObserver: NSObjectProtocol?
 
     // Touched on the main thread only.
     private var proxy: NotificationProxy?
@@ -246,6 +255,7 @@ final class Runtime: @unchecked Sendable {
         }
         guard first else { return }
         let log = AppleLog(verbose: debug)
+        self.log = log
         // The app's state at launch, and UIKit, are the main thread's. Usually this is it — called from
         // didFinishLaunching — and the engine is made before any call that follows.
         if Thread.isMainThread {
@@ -282,8 +292,12 @@ final class Runtime: @unchecked Sendable {
             self.proxy = proxy
             proxy.install()
             // An app that sets its own delegate after this, in the rest of didFinishLaunching, is
-            // wrapped again before iOS hands over the tap that launched it.
+            // wrapped again before iOS hands over the tap that launched it; one set later — after a
+            // sign-in, say — within a few seconds.
             DispatchQueue.main.async { MainActor.assumeIsolated { self.reinstall() } }
+            delegateCheck = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [unowned self] _ in
+                MainActor.assumeIsolated { if UIApplication.shared.applicationState == .active { self.reinstall() } }
+            }
         }
         // No prompt: registering for remote notifications needs no permission, and gives Firebase the
         // APNs token it turns into an FCM token. Whether anything is shown is the person's choice, asked
@@ -293,7 +307,7 @@ final class Runtime: @unchecked Sendable {
     }
 
     private func startEngine(_ config: Configuration, _ device: AppleDevice, _ log: AppleLog, inBackground: Bool) {
-        self.log = log
+        if engine != nil { return }
         do {
             let engine = try Engine(
                 config: config,
@@ -313,8 +327,29 @@ final class Runtime: @unchecked Sendable {
             waiting = []
             for call in pending { flushIf(call(engine), engine) }
             startTicker(engine)
+        } catch is StorageUnavailable {
+            // Launched before the phone was first unlocked after a restart: the library's files are
+            // locked, not damaged. Calls wait, and the start comes when the phone is unlocked — rather
+            // than starting afresh, which would replace the person and the queue once it could save.
+            log.debug("waiting for the phone to be unlocked to read the library's store")
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.waitForUnlock(config, device, log, inBackground: inBackground) } }
         } catch {
             log.warn("could not start: \(error)")
+        }
+    }
+
+    /// Starts the engine once the phone is unlocked, once.
+    @MainActor
+    private func waitForUnlock(_ config: Configuration, _ device: AppleDevice, _ log: AppleLog, inBackground: Bool) {
+        guard unlockObserver == nil else { return }
+        unlockObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: nil
+        ) { [self] _ in
+            MainActor.assumeIsolated {
+                if let observer = self.unlockObserver { NotificationCenter.default.removeObserver(observer) }
+                self.unlockObserver = nil
+            }
+            self.queue.async { self.startEngine(config, device, log, inBackground: inBackground) }
         }
     }
 
@@ -374,6 +409,9 @@ final class Runtime: @unchecked Sendable {
 
     @MainActor
     private func becameActive() {
+        // The start, if it has not happened: in an app with scenes — every SwiftUI app — the app is in
+        // the background while didFinishLaunching runs, so its first start waits for this.
+        queue.async { self.run { $0.foreground() } }
         reinstall()
         // Firebase may have had no token at start, and the refresh notice may have come before this.
         fetchToken()
@@ -441,14 +479,11 @@ final class Runtime: @unchecked Sendable {
             handler(url)
             return
         }
+        // Only a link in one of the app's own URL schemes, which iOS hands back to this app. Not https:
+        // opened as a universal link it goes to whichever app claims its domain — YouTube's to YouTube —
+        // and the contract says never another app (§8).
         let scheme = url.scheme?.lowercased() ?? ""
-        let log = self.log
-        if scheme == "https" || scheme == "http" {
-            // As a universal link only: an app that claims it opens; Safari never does.
-            UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { opened in
-                if !opened { log.warn("deeplink \(url) is not a universal link of this app; set Harkstar.onDeeplink to route it") }
-            }
-        } else if ownSchemes().contains(scheme) {
+        if ownSchemes().contains(scheme) {
             UIApplication.shared.open(url)
         } else {
             log.warn("deeplink \(url) is in no URL scheme of this app, so it was not opened; set Harkstar.onDeeplink to route it")
@@ -472,13 +507,19 @@ private final class BackgroundTask: @unchecked Sendable {
         id = UIApplication.shared.beginBackgroundTask(withName: "Harkstar flush") { [weak self] in self?.end() }
     }
 
+    /// Ends the task, once. On the main thread at once — the expiration handler must end it before it
+    /// returns, or iOS ends the app — and otherwise on the main thread as soon as it can.
     func end() {
         lock.lock()
         let ending = id
         id = .invalid
         lock.unlock()
         guard ending != .invalid else { return }
-        DispatchQueue.main.async { MainActor.assumeIsolated { UIApplication.shared.endBackgroundTask(ending) } }
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { UIApplication.shared.endBackgroundTask(ending) }
+        } else {
+            DispatchQueue.main.async { MainActor.assumeIsolated { UIApplication.shared.endBackgroundTask(ending) } }
+        }
     }
 }
 #endif

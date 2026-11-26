@@ -50,6 +50,17 @@ final class NotificationTests: XCTestCase {
         XCTFail("no notification could be tapped")
     }
 
+    /// Flips `showForegroundNotifications` off, and waits for banners already up to go by themselves.
+    private func switchOffForeground(_ app: XCUIApplication) {
+        let toggle = app.switches["showForeground"]
+        // The switch itself, at the row's trailing edge: a tap on the label does not flip it.
+        let control = toggle.switches.firstMatch.exists ? toggle.switches.firstMatch : toggle
+        control.tap()
+        if toggle.value as? String != "0" { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
+        XCTAssertEqual(toggle.value as? String, "0")
+        sleep(8)
+    }
+
     private func waitFor(_ element: XCUIElement, labelContaining text: String, timeout: TimeInterval = 15) {
         let predicate = NSPredicate(format: "label CONTAINS[c] %@", text)
         let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
@@ -73,6 +84,22 @@ final class NotificationTests: XCTestCase {
         waitFor(app.staticTexts["lastLink"], labelContaining: "opened harkstarsample://promo")
     }
 
+    /// The app's delegate set first, then a delegate wrapping Harkstar's — firebase_messaging's way — set
+    /// after: the tap reaches the wrapper and the app's own delegate, and the library counts it.
+    func testADelegateWrappingHarkstarsKeepsTheAppsInTheChain() {
+        let app = launch(["-delegateFirst", "-wrapper"])
+        tapBanner()
+        waitFor(app.staticTexts["delegateNote"], labelContaining: "app delegate saw Harkstar test, after the wrapper")
+        waitFor(app.staticTexts["lastLink"], labelContaining: "opened harkstarsample://promo")
+    }
+
+    /// Switched off, nothing shows while open even when the app's own delegate would show it.
+    func testZSwitchedOffBeatsTheAppsOwnDelegate() {
+        let app = launch(["-ownDelegate"])
+        switchOffForeground(app)
+        XCTAssertFalse(banner().waitForExistence(timeout: 12), "the app's delegate showed a notification with the switch off")
+    }
+
     /// With `onDeeplink` set, the link goes to the app's router and the library opens nothing.
     func testOnDeeplinkRoutesTheLinkInstead() {
         let app = launch(["-routeLinks"])
@@ -92,14 +119,7 @@ final class NotificationTests: XCTestCase {
     /// Switched off, nothing shows while the app is open — though notifications keep arriving.
     func testZSwitchedOffNothingShowsWhileOpen() {
         let app = launch()
-        let toggle = app.switches["showForeground"]
-        // The switch itself, at the row's trailing edge: a tap on the label does not flip it.
-        let control = toggle.switches.firstMatch.exists ? toggle.switches.firstMatch : toggle
-        control.tap()
-        if toggle.value as? String != "0" { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
-        XCTAssertEqual(toggle.value as? String, "0")
-        // Banners already on screen from before the switch go away by themselves.
-        sleep(8)
+        switchOffForeground(app)
         XCTAssertFalse(banner().waitForExistence(timeout: 12), "a notification was shown with showForegroundNotifications off")
     }
 }

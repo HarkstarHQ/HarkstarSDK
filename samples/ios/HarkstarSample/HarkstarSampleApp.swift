@@ -9,9 +9,11 @@ import UserNotifications
 /// 4747`) unless `Harkstar.plist` in this folder names a real server and key; and to Firebase only if
 /// `GoogleService-Info.plist` is here. Both files stay out of the repository.
 ///
-/// Two launch arguments, for the UI tests that check how the library lives beside an app's own code:
+/// Launch arguments, for the UI tests that check how the library lives beside an app's own code:
 /// `-ownDelegate` sets the app's own notification delegate after Harkstar is initialised, as many apps
-/// do; `-routeLinks` sets `Harkstar.onDeeplink`, as a React Native or Flutter router would.
+/// do; `-delegateFirst` sets it before; `-wrapper` then puts a delegate in front that wraps whatever
+/// was there and passes calls back to it, as firebase_messaging does; `-routeLinks` sets
+/// `Harkstar.onDeeplink`, as a React Native or Flutter router would.
 @main
 struct HarkstarSampleApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -30,8 +32,12 @@ struct HarkstarSampleApp: App {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        let arguments = ProcessInfo.processInfo.arguments
         if Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil {
             FirebaseApp.configure()
+        }
+        if arguments.contains("-delegateFirst") {
+            UNUserNotificationCenter.current().delegate = self
         }
         let config = Bundle.main.url(forResource: "Harkstar", withExtension: "plist")
             .flatMap { NSDictionary(contentsOf: $0) as? [String: Any] } ?? [:]
@@ -42,7 +48,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             debug: true
         )
 
-        let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-routeLinks") {
             Harkstar.onDeeplink = { url in SampleModel.shared.opened("routed \(url.absoluteString)") }
         }
@@ -50,8 +55,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             // Set after Harkstar, as an app following Firebase's guide does: the library wraps it again.
             UNUserNotificationCenter.current().delegate = self
         }
+        if arguments.contains("-wrapper") {
+            // In the rest of didFinishLaunching, as a plugin's own launch hook does.
+            let wrapper = WrappingDelegate(wrapping: UNUserNotificationCenter.current().delegate)
+            self.wrapper = wrapper
+            UNUserNotificationCenter.current().delegate = wrapper
+        }
         return true
     }
+
+    private var wrapper: WrappingDelegate?
 
     // The app's own delegate, when it has one: it still hears every tap and decides what shows.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
@@ -67,6 +80,33 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 }
 
+/// A delegate that wraps whatever was there and passes every call back to it — what firebase_messaging
+/// and some other plugins do. It notes that it saw a tap.
+final class WrappingDelegate: NSObject, UNUserNotificationCenterDelegate {
+    private weak var original: UNUserNotificationCenterDelegate?
+
+    init(wrapping original: UNUserNotificationCenterDelegate?) { self.original = original }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        if let original, original.responds(to: #selector(userNotificationCenter(_:willPresent:withCompletionHandler:))) {
+            original.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: completionHandler)
+        } else {
+            completionHandler([])
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        DispatchQueue.main.async { SampleModel.shared.wrapperSaw() }
+        if let original, original.responds(to: #selector(userNotificationCenter(_:didReceive:withCompletionHandler:))) {
+            original.userNotificationCenter?(center, didReceive: response, withCompletionHandler: completionHandler)
+        } else {
+            completionHandler()
+        }
+    }
+}
+
 @MainActor
 final class SampleModel: ObservableObject {
     static let shared = SampleModel()
@@ -75,7 +115,9 @@ final class SampleModel: ObservableObject {
     @Published var signedIn: String?
 
     func opened(_ text: String) { lastLink = text }
-    func appDelegateSaw(_ text: String) { delegateNote = text }
+    func appDelegateSaw(_ text: String) { delegateNote = text + (wrapperNote ? ", after the wrapper" : "") }
+    private var wrapperNote = false
+    func wrapperSaw() { wrapperNote = true }
 }
 
 struct ContentView: View {

@@ -4,7 +4,7 @@ import Foundation
 // snake_case, as the server requires; the stored state keeps Kotlin's names, so both libraries'
 // stores read alike when debugging.
 
-package struct LibraryInfo: Codable, Equatable, Sendable {
+package struct LibraryInfo: Decodable, Equatable, Sendable {
     package let name: String
     package let version: String
 
@@ -14,7 +14,7 @@ package struct LibraryInfo: Codable, Equatable, Sendable {
     }
 }
 
-package struct EventContext: Codable, Equatable, Sendable {
+package struct EventContext: Decodable, Equatable, Sendable {
     package var platform: String
     package var library: LibraryInfo
     package var appVersion: String
@@ -37,7 +37,7 @@ package struct EventContext: Codable, Equatable, Sendable {
     }
 }
 
-package struct Event: Codable, Equatable, Sendable {
+package struct Event: Decodable, Equatable, Sendable {
     package var type: String
     package var event: String?
     package var messageId: String
@@ -59,16 +59,16 @@ package struct Event: Codable, Equatable, Sendable {
 }
 
 /// An event, and when the call that made it happened — kept so the 7-day rule needs no date parsing.
-package struct Queued: Codable, Equatable, Sendable {
+package struct Queued: Decodable, Equatable, Sendable {
     package var at: Int64
     package var event: Event
 }
 
-package struct Batch: Codable, Sendable {
+package struct Batch: Decodable, Sendable {
     package var batch: [Event]
 }
 
-package struct State: Codable, Equatable, Sendable {
+package struct State: Decodable, Equatable, Sendable {
     package var anonymousId: String
     package var sessionId: String?
     package var userId: String?
@@ -83,6 +83,10 @@ package struct State: Codable, Equatable, Sendable {
 
     package init(anonymousId: String) {
         self.anonymousId = anonymousId
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case anonymousId, sessionId, userId, userHash, pushToken, campaignId, backgroundAt, optedOut, recentOpens, requestStarts
     }
 
     // Absent fields take their defaults, so a store written by an older version still reads.
@@ -101,12 +105,128 @@ package struct State: Codable, Equatable, Sendable {
     }
 }
 
-/// The library's JSON: no escaped slashes (a deeplink stays readable in the debug log), keys sorted
-/// so the same state always writes the same text — the engine compares texts to skip a rewrite.
-package enum Coding {
-    package static func encoder() -> JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return encoder
+// — as JSON, for `JSONText`: snake_case on the wire, the stored state in Kotlin's names, and an absent
+// optional left out rather than written as null. —
+
+package protocol JSONRepresentable {
+    var json: JSONValue { get }
+}
+
+extension JSONRepresentable {
+    /// The value as JSON text, as bytes.
+    package var jsonData: Data { JSONText.data(json) }
+}
+
+private func fields(_ pairs: [(String, JSONValue?)]) -> JSONValue {
+    .object(Dictionary(pairs.compactMap { key, value in value.map { (key, $0) } }, uniquingKeysWith: { a, _ in a }))
+}
+
+private func text(_ value: String?) -> JSONValue? { value.map(JSONValue.string) }
+
+extension LibraryInfo: JSONRepresentable {
+    package var json: JSONValue { fields([("name", .string(name)), ("version", .string(version))]) }
+}
+
+extension EventContext: JSONRepresentable {
+    package var json: JSONValue {
+        fields([
+            ("platform", .string(platform)),
+            ("library", library.json),
+            ("app_version", .string(appVersion)),
+            ("os_version", .string(osVersion)),
+            ("device_model", .string(deviceModel)),
+            ("locale", .string(locale)),
+            ("timezone", .string(timezone)),
+            ("session_id", .string(sessionId)),
+            ("campaign_id", text(campaignId)),
+            ("push_token", text(pushToken)),
+        ])
+    }
+}
+
+extension Event: JSONRepresentable {
+    package var json: JSONValue {
+        fields([
+            ("type", .string(type)),
+            ("event", text(event)),
+            ("message_id", .string(messageId)),
+            ("timestamp", .string(timestamp)),
+            ("anonymous_id", .string(anonymousId)),
+            ("user_id", text(userId)),
+            ("user_hash", text(userHash)),
+            ("properties", properties.map(JSONValue.object)),
+            ("traits", traits.map(JSONValue.object)),
+            ("context", context.json),
+        ])
+    }
+}
+
+extension Queued: JSONRepresentable {
+    package var json: JSONValue { fields([("at", .int(at)), ("event", event.json)]) }
+}
+
+extension Batch: JSONRepresentable {
+    package var json: JSONValue { fields([("batch", .array(batch.map(\.json)))]) }
+}
+
+extension State: JSONRepresentable {
+    package var json: JSONValue {
+        fields([
+            ("anonymousId", .string(anonymousId)),
+            ("sessionId", text(sessionId)),
+            ("userId", text(userId)),
+            ("userHash", text(userHash)),
+            ("pushToken", text(pushToken)),
+            ("campaignId", text(campaignId)),
+            ("backgroundAt", backgroundAt.map(JSONValue.int)),
+            ("optedOut", .bool(optedOut)),
+            ("recentOpens", .array(recentOpens.map(JSONValue.string))),
+            ("requestStarts", .array(requestStarts.map(JSONValue.string))),
+        ])
+    }
+}
+
+// — read back from JSON —
+//
+// Queued events are read with JSONSerialization, not JSONDecoder: JSONDecoder reads `12.0` as the
+// integer 12, so a float the app sent would come back from the queue as an integer after a restart.
+// JSONSerialization keeps whether a number had a point, and `JSONValue(any:)` keeps that.
+
+extension LibraryInfo {
+    init?(json: Any?) {
+        guard let o = json as? [String: Any], let name = o["name"] as? String, let version = o["version"] as? String else { return nil }
+        self.init(name: name, version: version)
+    }
+}
+
+extension EventContext {
+    init?(json: Any?) {
+        guard let o = json as? [String: Any], let library = LibraryInfo(json: o["library"]),
+              let platform = o["platform"] as? String, let sessionId = o["session_id"] as? String else { return nil }
+        self.init(platform: platform, library: library, appVersion: o["app_version"] as? String ?? "",
+                  osVersion: o["os_version"] as? String ?? "", deviceModel: o["device_model"] as? String ?? "",
+                  locale: o["locale"] as? String ?? "", timezone: o["timezone"] as? String ?? "", sessionId: sessionId,
+                  campaignId: o["campaign_id"] as? String, pushToken: o["push_token"] as? String)
+    }
+}
+
+extension Event {
+    init?(json: Any?) {
+        guard let o = json as? [String: Any], let type = o["type"] as? String, let messageId = o["message_id"] as? String,
+              let timestamp = o["timestamp"] as? String, let anonymousId = o["anonymous_id"] as? String,
+              let context = EventContext(json: o["context"]) else { return nil }
+        func object(_ key: String) -> [String: JSONValue]? {
+            (o[key] as? [String: Any]).map { $0.mapValues { JSONValue(any: $0) } }
+        }
+        self.init(type: type, event: o["event"] as? String, messageId: messageId, timestamp: timestamp, anonymousId: anonymousId,
+                  userId: o["user_id"] as? String, userHash: o["user_hash"] as? String, properties: object("properties"),
+                  traits: object("traits"), context: context)
+    }
+}
+
+extension Queued {
+    init?(json: Any?) {
+        guard let o = json as? [String: Any], let at = (o["at"] as? NSNumber)?.int64Value, let event = Event(json: o["event"]) else { return nil }
+        self.init(at: at, event: event)
     }
 }

@@ -220,3 +220,118 @@ private func runNode(_ script: String, input: Data) throws -> String {
     process.waitUntilExit()
     return String(decoding: output, as: UTF8.self)
 }
+
+/// The first review's findings in the core, each with the test that would have caught it.
+final class ReviewFixTests: XCTestCase {
+    /// Answers every request as told.
+    private struct Answering: Transport {
+        let answer: Answer
+        func post(url: String, apiKey: String, body: Data, gzip: Bool, timeoutMillis: Int64) async -> Answer { answer }
+    }
+
+    /// A header is whatever a server or a proxy sends: Retry-After near Int64's limit used to trap.
+    func testAHugeRetryAfterIsCappedNotACrash() async throws {
+        let e = try makeEngine(CountingStorage(), transport: Answering(answer: Answer(status: 429, retryAfterSeconds: .max, body: nil)))
+        _ = e.track("a")
+        await e.flush()
+        XCTAssertFalse(e.tick(), "an hour's wait at most, not now")
+    }
+
+    /// Settings an app passes are capped before they are multiplied.
+    func testHugeSettingsAreNotACrash() async throws {
+        let e = try Engine(
+            config: Configuration(apiKey: "pk_live_x", endpoint: "http://unused", flushIntervalSeconds: .max, requestTimeoutSeconds: .max),
+            device: FixedDevice(platform: "ios", appVersion: "", osVersion: "", model: "", locale: "", timezone: ""),
+            library: LibraryInfo(name: "t", version: "0"), transport: Offline(), storage: CountingStorage(),
+            clock: SystemClock(), ids: RandomIds(), random: FixedRandomness(), log: KeptLog()
+        )
+        _ = e.track("a")
+        _ = e.tick()
+        await e.flush()
+    }
+
+    /// A whole-number float stays a float, as the Kotlin library sends it — sent, and read back from
+    /// the queue after a restart.
+    func testAWholeFloatIsSentAsAFloat() async throws {
+        let storage = CountingStorage()
+        let first = try makeEngine(storage)
+        _ = first.track("price", properties: JSONValue.object(from: ["whole": 12.0, "half": 12.5, "count": 12, "big": 1e20]))
+        let server = SlowServer(delayMillis: 0)
+        let restarted = try makeEngine(storage, transport: server)
+        await restarted.flush()
+        let raw = try XCTUnwrap(server.requests.first.flatMap { _ in server.lastBody })
+        XCTAssertTrue(raw.contains(#""whole":12.0"#), raw)
+        XCTAssertTrue(raw.contains(#""half":12.5"#), raw)
+        XCTAssertTrue(raw.contains(#""count":12,"#) || raw.contains(#""count":12}"#), raw)
+        XCTAssertTrue(raw.contains(#""big":1e+20"#), raw)
+    }
+
+    /// What the library writes is JSON any parser reads back the same, whatever the text holds.
+    func testWrittenJSONReadsBackTheSame() throws {
+        let value = JSONValue.object([
+            "text": .string("quote \" backslash \\ slash / line\nbreak tab\t bell \u{07} emoji 🇧🇩 বাংলা"),
+            "nested": .array([.int(-3), .double(-0.5), .bool(false), .null]),
+        ])
+        let parsed = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONText.data(value)) as? [String: Any])
+        XCTAssertEqual(JSONValue(any: parsed), value)
+        XCTAssertTrue(JSONText.string(value).contains("slash /"), "slashes are not escaped")
+    }
+
+    /// A store locked until the phone is unlocked is not mistaken for a damaged one.
+    func testALockedStoreStopsTheStartRatherThanStartingAfresh() throws {
+        let locked = LockedStorage()
+        locked.state = #"{"anonymousId":"kept","userId":"alice"}"#
+        XCTAssertThrowsError(try makeEngine(locked)) { XCTAssertTrue($0 is StorageUnavailable) }
+        XCTAssertEqual(locked.state, #"{"anonymousId":"kept","userId":"alice"}"#, "nothing written over the person")
+
+        locked.unlocked = true
+        XCTAssertEqual(try makeEngine(locked).userId, "alice")
+    }
+
+    func testDataProtectionErrorsReadAsLocked() {
+        let posix = NSError(domain: NSPOSIXErrorDomain, code: Int(EPERM))
+        XCTAssertTrue(FileStorage.locked(NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoPermissionError)))
+        XCTAssertTrue(FileStorage.locked(NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError, userInfo: [NSUnderlyingErrorKey: posix])))
+        XCTAssertFalse(FileStorage.locked(NSError(domain: NSCocoaErrorDomain, code: NSFileReadCorruptFileError)))
+    }
+
+    /// An id removed and queued again is queued once, at the end — as Kotlin's LinkedHashMap keeps it.
+    func testAnIdQueuedAgainIsQueuedOnce() throws {
+        let log = QueueLog(storage: CountingStorage(), log: KeptLog())
+        let e = try makeEngine(CountingStorage())
+        _ = e
+        func queued(_ id: String) -> Queued {
+            Queued(at: 0, event: Event(type: "track", event: id, messageId: id, timestamp: isoTimestamp(0), anonymousId: "a",
+                                       context: EventContext(platform: "ios", library: LibraryInfo(name: "t", version: "0"), appVersion: "",
+                                                             osVersion: "", deviceModel: "", locale: "", timezone: "", sessionId: "s")))
+        }
+        log.add(queued("a"))
+        log.add(queued("b"))
+        log.remove(["a"])
+        log.add(queued("a"))
+        XCTAssertEqual(log.items().map(\.event.messageId), ["b", "a"])
+        XCTAssertEqual(log.oldest(5), ["b", "a"])
+    }
+
+    /// A long queue on disk reads back whole, across the reader's chunks.
+    func testALongLogOnDiskReadsBackWhole() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("harkstar-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let e = try makeEngine(FileStorage(directory: directory))
+        for i in 0 ..< 2000 { _ = e.track("e\(i)", properties: ["padding": .string(String(repeating: "x", count: 100))]) }
+        XCTAssertEqual(reloaded(FileStorage(directory: directory)), (0 ..< 2000).map { "e\($0)" })
+    }
+}
+
+/// A store the system has locked until it is told otherwise.
+final class LockedStorage: CountingStorage, @unchecked Sendable {
+    var unlocked = false
+    override func loadState() throws -> String? {
+        if !unlocked { throw StorageUnavailable(NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoPermissionError)) }
+        return try super.loadState()
+    }
+    override func readLog(_ line: (String) -> Void) throws {
+        if !unlocked { throw StorageUnavailable(NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoPermissionError)) }
+        try super.readLog(line)
+    }
+}

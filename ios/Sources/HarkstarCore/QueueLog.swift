@@ -17,9 +17,16 @@ import Foundation
 ///
 /// Not thread-safe: the engine calls it with its state lock held.
 package final class QueueLog {
-    private struct Record: Codable {
+    private struct Record: JSONRepresentable {
         var add: Queued?
         var remove: [String]?
+
+        var json: JSONValue {
+            var fields: [String: JSONValue] = [:]
+            if let add { fields["add"] = add.json }
+            if let remove { fields["remove"] = .array(remove.map(JSONValue.string)) }
+            return .object(fields)
+        }
     }
 
     // A short queue is not rewritten for every send: some garbage is allowed regardless.
@@ -29,14 +36,13 @@ package final class QueueLog {
 
     private let storage: Storage
     private let log: Log
-    private let encoder = Coding.encoder()
-    private let decoder = JSONDecoder()
 
     // In the order queued, and by message id.
     private var order: [String] = []
     private var events: [String: Queued] = [:]
     // Removed ids still in `order`, compacted away when they pile up.
     private var holes = 0
+    private var removed: Set<String> = []
 
     // Records in the log that no longer describe a queued event.
     private var garbage = 0
@@ -77,26 +83,39 @@ package final class QueueLog {
         return result
     }
 
-    /// Reads the log written by an earlier run, a line at a time.
-    package func load() {
+    /// Reads the log written by an earlier run, a line at a time. Throws only `StorageUnavailable`: a
+    /// log that is damaged or cannot be read for any other reason starts the queue empty.
+    package func load() throws {
         var records = 0
         var unreadable = 0
         do {
             try storage.readLog { line in
                 if line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
                 records += 1
-                guard let data = line.data(using: .utf8), let record = try? decoder.decode(Record.self, from: data) else {
+                // JSONSerialization, not JSONDecoder: see Model.swift on reading floats back.
+                guard let data = line.data(using: .utf8),
+                      let record = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                      record["add"] != nil || record["remove"] != nil else {
                     unreadable += 1
                     return
                 }
-                if let add = record.add { insert(add) }
-                record.remove?.forEach { drop($0) }
+                if let entry = record["add"] {
+                    guard let add = Queued(json: entry) else {
+                        unreadable += 1
+                        return
+                    }
+                    insert(add)
+                }
+                (record["remove"] as? [String])?.forEach { drop($0) }
             }
+        } catch let error as StorageUnavailable {
+            throw error
         } catch {
             // Unreadable now, and so at the next start too: replaced at the first commit.
             order = []
             events = [:]
             holes = 0
+            removed = []
             rewrite = true
             log.warn("could not read the queue, starting with it empty: \(error)")
             return
@@ -127,6 +146,7 @@ package final class QueueLog {
         order = []
         events = [:]
         holes = 0
+        removed = []
         rewrite = true
         // An empty log costs nothing to write: tried at once, even on a disk that has been failing, so
         // that what was cleared cannot come back.
@@ -174,7 +194,14 @@ package final class QueueLog {
 
     private func insert(_ queued: Queued) {
         let id = queued.event.messageId
-        if events[id] == nil { order.append(id) }
+        if events[id] == nil {
+            // An id removed and added again goes to the end, once — not left behind as a hole too.
+            if removed.remove(id) != nil {
+                order.removeAll { $0 == id }
+                holes -= 1
+            }
+            order.append(id)
+        }
         events[id] = queued
     }
 
@@ -182,11 +209,13 @@ package final class QueueLog {
     private func drop(_ id: String) -> Bool {
         guard events.removeValue(forKey: id) != nil else { return false }
         holes += 1
+        removed.insert(id)
         // The order list keeps removed ids until they outnumber the live ones: then it is compacted,
         // so a long run does not grow it without end.
         if holes > max(events.count, 64) {
             order = order.filter { events[$0] != nil }
             holes = 0
+            removed = []
         }
         return true
     }
@@ -196,9 +225,7 @@ package final class QueueLog {
     }
 
     private func line(_ record: Record) -> String {
-        // An event that was encoded once encodes again; were it not to, the record is left out rather
-        // than the whole log failing.
-        (try? encoder.encode(record)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        JSONText.string(record.json)
     }
 
     // A full disk is reported once, not on every event.

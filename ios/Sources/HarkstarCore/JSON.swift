@@ -104,3 +104,73 @@ package enum JSONValue: Codable, Equatable, Sendable {
         map.mapValues { JSONValue(any: $0) }
     }
 }
+
+/// JSON text, written by the library itself rather than `JSONEncoder` — which writes a whole-number
+/// float as an integer: `12.0` became `12`. The Kotlin library writes `12.0`, and the server learns a
+/// property's type from what it sees, so the same property from the two libraries would arrive as two
+/// types. Here a float always keeps its point. Keys are sorted, so the same value always writes the
+/// same text; slashes are not escaped, so a deeplink stays readable in the debug log.
+package enum JSONText {
+    package static func data(_ value: JSONValue) -> Data { Data(string(value).utf8) }
+
+    package static func string(_ value: JSONValue) -> String {
+        var out = ""
+        write(value, into: &out)
+        return out
+    }
+
+    private static func write(_ value: JSONValue, into out: inout String) {
+        switch value {
+        case .null: out += "null"
+        case let .bool(b): out += b ? "true" : "false"
+        case let .int(i): out += String(i)
+        case let .double(d): out += number(d)
+        case let .string(s): quote(s, into: &out)
+        case let .array(items):
+            out += "["
+            for (i, item) in items.enumerated() {
+                if i > 0 { out += "," }
+                write(item, into: &out)
+            }
+            out += "]"
+        case let .object(fields):
+            out += "{"
+            for (i, key) in fields.keys.sorted().enumerated() {
+                if i > 0 { out += "," }
+                quote(key, into: &out)
+                out += ":"
+                write(fields[key]!, into: &out)
+            }
+            out += "}"
+        }
+    }
+
+    /// A float as JSON: never NaN or infinite (null instead), and a whole number keeps `.0`.
+    private static func number(_ d: Double) -> String {
+        guard d.isFinite else { return "null" }
+        let text = "\(d)"   // Swift's shortest round-tripping form: "12.0", "12.5", "1e+20"
+        return text.contains(where: { $0 == "." || $0 == "e" || $0 == "E" }) ? text : text + ".0"
+    }
+
+    private static func quote(_ s: String, into out: inout String) {
+        out += "\""
+        for scalar in s.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            case "\u{08}": out += "\\b"
+            case "\u{0C}": out += "\\f"
+            default:
+                if scalar.value < 0x20 {
+                    out += String(format: "\\u%04x", scalar.value)
+                } else {
+                    out.unicodeScalars.append(scalar)
+                }
+            }
+        }
+        out += "\""
+    }
+}

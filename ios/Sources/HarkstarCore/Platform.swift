@@ -29,6 +29,16 @@ package protocol Transport: Sendable {
 /// The library's store, somewhere that survives the app being killed and is excluded from backups: a
 /// small state, replaced whole when it changes, and the queue's log, added to at the end (see
 /// `QueueLog`). Each method may throw; the engine carries on in memory if one does.
+/// The store cannot be read yet, though nothing is wrong with it: on iOS, a launch before the phone is
+/// first unlocked after a restart, when the system keeps the app's files locked. Thrown instead of an
+/// ordinary failure so the library waits rather than starts afresh — which, saved once the phone is
+/// unlocked, would replace the person and the queue.
+package struct StorageUnavailable: Error, CustomStringConvertible {
+    package let underlying: Error
+    package init(_ underlying: Error) { self.underlying = underlying }
+    package var description: String { "the library's store is locked until the phone is unlocked: \(underlying)" }
+}
+
 package protocol Storage: AnyObject {
     func loadState() throws -> String?
     /// Replaces the state — all of it, or none of it, whatever happens mid-write.
