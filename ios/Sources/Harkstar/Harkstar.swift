@@ -1,4 +1,484 @@
-// The iOS layer: built in 17e step 2.
+#if os(iOS)
+import FirebaseCore
+import FirebaseMessaging
+import Foundation
+import UIKit
+import UserNotifications
 #if SWIFT_PACKAGE
 import HarkstarCore
+#endif
+
+/// Harkstar for iOS.
+///
+/// ```swift
+/// func application(_ application: UIApplication,
+///                  didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+///     FirebaseApp.configure()
+///     Harkstar.initialize(apiKey: "pk_live_…")
+///     return true
+/// }
+/// ```
+///
+/// Firebase Messaging must be set up in the app first, from Firebase's own guide; the library then
+/// picks up the push token, notices notification taps and shows notifications that arrive while the
+/// app is open, by itself. It never asks the person for permission to notify: the app chooses that
+/// moment, with `UNUserNotificationCenter.requestAuthorization`.
+///
+/// Every call returns at once, from any thread, and never throws or crashes for a failure inside the
+/// library — that is logged instead. Its time is taken when it is made, and its properties copied
+/// then; the work runs on one serial queue, in call order. Calls made before `initialize` wait for it.
+@objc(Harkstar)
+public final class Harkstar: NSObject {
+    /// `libraryVersion` in Objective-C: `version` is NSObject's own.
+    @objc(libraryVersion) public static let version = "0.1.0"
+
+    fileprivate static let runtime = Runtime()
+
+    override private init() {}
+
+    // — configuration —
+
+    /// Where a tapped notification's deeplink goes. Unset, the library opens it within the app: a link
+    /// in one of the app's own URL schemes, or an `https` link as a universal link — never in Safari or
+    /// another app. Set, the library opens nothing and hands the link here, on the main thread — what a
+    /// React Native or Flutter router needs. Either way the link is untrusted input: check it as you
+    /// would any URL from outside (contract §8).
+    @objc public static var onDeeplink: (@MainActor @Sendable (URL) -> Void)? {
+        get { runtime.onDeeplink }
+        set { runtime.onDeeplink = newValue }
+    }
+
+    /// Whether a notification arriving while the app is open is shown, as it would be in the
+    /// background. On by default; switch it off and on at any time — off while a chat or a checkout is
+    /// on screen, say. One not shown is not opened, counted or shown later. An app whose own
+    /// notification delegate decides how notifications look in the foreground decides instead.
+    @objc public static var showForegroundNotifications: Bool {
+        get { runtime.showForeground }
+        set { runtime.showForeground = newValue }
+    }
+
+    /// Starts the library. Call once, in `application(_:didFinishLaunchingWithOptions:)`, after
+    /// `FirebaseApp.configure()` — before it returns, so a tap that launched the app is noticed. Times
+    /// are in seconds.
+    ///
+    /// - Parameter autoNotifications: on by default: the library notices taps and shows notifications
+    ///   in the foreground itself, passing everything on to the app's own notification delegate. Off,
+    ///   the app's delegate calls `presentationOptions(for:)` and `handleNotificationResponse(_:)`.
+    ///
+    /// A secret key (`sk_…`) is refused — anyone can read a key out of an app — and stops a debug
+    /// build there and then, so it is found before it ships.
+    @objc public static func initialize(
+        apiKey: String,
+        endpoint: String = "https://ingest.harkstar.com",
+        flushAt: Int = 20,
+        flushInterval: Int = 10,
+        maxQueueSize: Int = 10000,
+        requestTimeout: Int = 30,
+        debug: Bool = false,
+        autoNotifications: Bool = true
+    ) {
+        let config = Configuration(
+            apiKey: apiKey.trimmingCharacters(in: .whitespacesAndNewlines),
+            endpoint: endpoint.hasSuffix("/") ? String(endpoint.dropLast()) : endpoint,
+            flushAt: max(1, flushAt),
+            flushIntervalSeconds: max(1, flushInterval),
+            maxQueueSize: max(1, maxQueueSize),
+            requestTimeoutSeconds: max(1, requestTimeout)
+        )
+        if config.apiKey.hasPrefix("sk_") {
+            let message = SecretKeyError().description
+            AppleLog(verbose: true).warn(message)
+            assertionFailure(message)
+            return
+        }
+        runtime.initialize(config, debug: debug, autoNotifications: autoNotifications)
+    }
+
+    // — the contract's calls: §3 —
+
+    /// Records an event: a purchase, a sign-up, anything. Names starting with `$` are the library's.
+    @objc(trackEvent:properties:)
+    public static func track(_ event: String, properties: [String: Any] = [:]) {
+        let at = SystemClock().nowMillis()
+        let properties = JSONValue.object(from: properties)
+        runtime.submit { $0.track(event, properties: properties, at: at) }
+    }
+
+    /// Records a screen view.
+    @objc(screen:properties:)
+    public static func screen(_ name: String, properties: [String: Any] = [:]) {
+        let at = SystemClock().nowMillis()
+        let properties = JSONValue.object(from: properties)
+        runtime.submit { $0.screen(name, properties: properties, at: at) }
+    }
+
+    /// Says who signed in, and sets traits on them (`plan: "pro"`) — segment filters and message
+    /// variables like `{plan}`. Call it at every launch while someone is signed in. `userHash` is the
+    /// app server's HMAC of the user id, for a project that verifies identities (contract §7).
+    @objc(identify:traits:userHash:)
+    public static func identify(_ userId: String, traits: [String: Any] = [:], userHash: String? = nil) {
+        let at = SystemClock().nowMillis()
+        let traits = JSONValue.object(from: traits)
+        runtime.submit { $0.identify(userId, traits: traits, userHash: userHash, at: at) }
+    }
+
+    /// Signs the user out of this device, so their campaigns stop reaching it (contract §9).
+    @objc public static func reset() {
+        let at = SystemClock().nowMillis()
+        runtime.submit { $0.reset(at: at) }
+    }
+
+    /// Sends what is queued now.
+    @objc public static func flush() {
+        runtime.submit { _ in true }
+    }
+
+    /// Stops all sending and discards what is queued, remembered across launches — for consent.
+    @objc public static func optOut() {
+        runtime.submit {
+            $0.optOut()
+            return false
+        }
+    }
+
+    /// Resumes sending, and reports the device again so its notifications work.
+    @objc public static func optIn() {
+        let at = SystemClock().nowMillis()
+        runtime.submit { $0.optIn(at: at) }
+    }
+
+    /// Hands the library the device's FCM token. It gets the token from Firebase itself; call this only
+    /// if the app takes Firebase's token some other way and wants to be sure.
+    @objc public static func setPushToken(_ token: String) {
+        let at = SystemClock().nowMillis()
+        runtime.submit { $0.setPushToken(token, at: at) }
+    }
+
+    /// A notification was tapped: its `userInfo`, and its FCM message id (`gcm.message_id`, which an
+    /// app's own handling may have taken out). Counts the open once and ties what the person does next
+    /// to the campaign. Returns the deeplink, which this call does not open — the app routes it. The
+    /// library calls this itself unless `autoNotifications` is off.
+    @discardableResult
+    @objc(handleNotificationOpened:messageId:)
+    public static func handleNotificationOpened(_ data: [AnyHashable: Any], messageId: String?) -> String? {
+        let at = SystemClock().nowMillis()
+        let map = NotificationTap.data(data)
+        let id = messageId ?? data[NotificationTap.messageIdKey].map { "\($0)" }
+        runtime.submit { $0.handleNotificationOpened(map, messageId: id, at: at).flush }
+        return map["deeplink"]
+    }
+
+    // — forwarding, for an app with its own notification delegate and `autoNotifications: false` —
+
+    /// What to show for a notification arriving while the app is open, for the app's
+    /// `userNotificationCenter(_:willPresent:withCompletionHandler:)` to return: a Firebase notification
+    /// as it would look in the background, unless `showForegroundNotifications` is off; nothing for any
+    /// other.
+    @objc public static func presentationOptions(for notification: UNNotification) -> UNNotificationPresentationOptions {
+        guard runtime.showForeground, NotificationTap.parse(notification.request.content.userInfo) != nil else { return [] }
+        return [.banner, .list, .sound, .badge]
+    }
+
+    /// For the app's `userNotificationCenter(_:didReceive:withCompletionHandler:)`: counts a tap on a
+    /// Firebase notification once, and takes the person to its deeplink (see `onDeeplink`).
+    @MainActor
+    @objc public static func handleNotificationResponse(_ response: UNNotificationResponse) {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let tap = NotificationTap.parse(response.notification.request.content.userInfo) else { return }
+        let at = SystemClock().nowMillis()
+        runtime.opened(tap.data, messageId: tap.messageId, at: at)
+    }
+}
+
+/// The library's running state, behind the facade.
+final class Runtime: @unchecked Sendable {
+    /// The most calls that wait for `initialize`.
+    private static let maxWaiting = 10000
+
+    /// Firebase's notice of a new FCM token. Deprecated in favour of `Messaging.delegate`, but still
+    /// posted, and observing it leaves that one slot to the app. Named by its value, which Firebase has
+    /// never changed, rather than by its deprecated constant. Should a later Firebase stop posting it,
+    /// the token is fetched again each time the app becomes active.
+    private static let tokenRefreshed = Notification.Name("com.firebase.messaging.notif.fcm-token-refreshed")
+
+    /// Every call, in order: what the engine does is decided here.
+    let queue = DispatchQueue(label: "com.harkstar.sdk", qos: .utility)
+
+    private let lock = NSLock()
+    private var _onDeeplink: (@MainActor @Sendable (URL) -> Void)?
+    private var _showForeground = true
+    private var started = false
+
+    // On `queue`.
+    private var engine: Engine?
+    private var waiting: [@Sendable (Engine) -> Bool] = []
+    private var warnedWaiting = false
+    private var ticker: DispatchSourceTimer?
+    private var log: Log = AppleLog(verbose: false)
+
+    // Touched on the main thread only.
+    private var proxy: NotificationProxy?
+    private var warnedInstallationId = false
+    private var observers: [NSObjectProtocol] = []
+
+    var onDeeplink: (@MainActor @Sendable (URL) -> Void)? {
+        get { locked { _onDeeplink } }
+        set { locked { _onDeeplink = newValue } }
+    }
+
+    var showForeground: Bool {
+        get { locked { _showForeground } }
+        set { locked { _showForeground = newValue } }
+    }
+
+    private func locked<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
+    }
+
+    // — starting —
+
+    func initialize(_ config: Configuration, debug: Bool, autoNotifications: Bool) {
+        let first: Bool = locked {
+            defer { started = true }
+            return !started
+        }
+        guard first else { return }
+        let log = AppleLog(verbose: debug)
+        // The app's state at launch, and UIKit, are the main thread's. Usually this is it — called from
+        // didFinishLaunching — and the engine is made before any call that follows.
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { startOnMain(config, log, autoNotifications) }
+        } else {
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.startOnMain(config, log, autoNotifications) } }
+        }
+    }
+
+    @MainActor
+    private func startOnMain(_ config: Configuration, _ log: AppleLog, _ autoNotifications: Bool) {
+        // A launch to deliver a silent notification or a background fetch is not a start (contract §7):
+        // the start comes when the person first opens the app.
+        let inBackground = UIApplication.shared.applicationState == .background
+        let device = AppleDevice.current()
+        queue.async { self.startEngine(config, device, log, inBackground: inBackground) }
+
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { [unowned self] _ in
+            self.queue.async { self.run { $0.foreground() } }
+        })
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [unowned self] _ in
+            MainActor.assumeIsolated { self.wentToBackground() }
+        })
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [unowned self] _ in
+            MainActor.assumeIsolated { self.becameActive() }
+        })
+        observers.append(center.addObserver(forName: Self.tokenRefreshed, object: nil, queue: nil) { [unowned self] _ in
+            MainActor.assumeIsolated { self.fetchToken() }
+        })
+
+        if autoNotifications {
+            let proxy = NotificationProxy()
+            self.proxy = proxy
+            proxy.install()
+            // An app that sets its own delegate after this, in the rest of didFinishLaunching, is
+            // wrapped again before iOS hands over the tap that launched it.
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.reinstall() } }
+        }
+        // No prompt: registering for remote notifications needs no permission, and gives Firebase the
+        // APNs token it turns into an FCM token. Whether anything is shown is the person's choice, asked
+        // when the app decides.
+        UIApplication.shared.registerForRemoteNotifications()
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.fetchToken() } }
+    }
+
+    private func startEngine(_ config: Configuration, _ device: AppleDevice, _ log: AppleLog, inBackground: Bool) {
+        self.log = log
+        do {
+            let engine = try Engine(
+                config: config,
+                device: device,
+                library: LibraryInfo(name: "harkstar-ios", version: Harkstar.version),
+                transport: URLSessionTransport(),
+                storage: FileStorage(directory: FileStorage.defaultDirectory()),
+                clock: SystemClock(),
+                ids: RandomIds(),
+                random: SystemRandomness(),
+                log: log
+            )
+            self.engine = engine
+            flushIf(engine.start(inBackground: inBackground), engine)
+            // Calls made before starting, in the order made, ahead of every call after.
+            let pending = waiting
+            waiting = []
+            for call in pending { flushIf(call(engine), engine) }
+            startTicker(engine)
+        } catch {
+            log.warn("could not start: \(error)")
+        }
+    }
+
+    /// The engine's clock: every second, while the app runs, it says whether something is due.
+    private func startTicker(_ engine: Engine) {
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(250))
+        timer.setEventHandler { [unowned self] in self.flushIf(engine.tick(), engine) }
+        timer.resume()
+        ticker = timer
+    }
+
+    // — calls —
+
+    /// Runs `call` against the engine, on the queue, in the order calls were made; then flushes if it
+    /// asks. Before `initialize`, it waits.
+    func submit(_ call: @escaping @Sendable (Engine) -> Bool) {
+        queue.async { self.run(call) }
+    }
+
+    /// On `queue`.
+    private func run(_ call: @escaping @Sendable (Engine) -> Bool) {
+        guard let engine else {
+            if waiting.count < Self.maxWaiting {
+                waiting.append(call)
+            } else if !warnedWaiting {
+                warnedWaiting = true
+                log.warn("calls are being dropped: \(Self.maxWaiting) are waiting for Harkstar.initialize")
+            }
+            return
+        }
+        flushIf(call(engine), engine)
+    }
+
+    private func flushIf(_ due: Bool, _ engine: Engine) {
+        if due { Task.detached(priority: .utility) { await engine.flush() } }
+    }
+
+    // — lifecycle —
+
+    @MainActor
+    private func wentToBackground() {
+        // Inside a background task, so the flush has the time to finish (contract §5).
+        let task = BackgroundTask()
+        queue.async {
+            guard let engine = self.engine else {
+                task.end()
+                return
+            }
+            _ = engine.background()
+            Task.detached(priority: .utility) {
+                await engine.flush()
+                task.end()
+            }
+        }
+    }
+
+    @MainActor
+    private func becameActive() {
+        reinstall()
+        // Firebase may have had no token at start, and the refresh notice may have come before this.
+        fetchToken()
+    }
+
+    /// Puts the notification delegate back in front, if the app set another since.
+    @MainActor
+    private func reinstall() {
+        guard let proxy else { return }
+        if proxy.install() {
+            log.debug("the app set its own notification delegate; Harkstar now passes everything on to it")
+        }
+    }
+
+    // — push —
+
+    @MainActor
+    private func fetchToken() {
+        // Messaging cannot be touched before Firebase is configured: it would raise an exception.
+        guard FirebaseApp.app() != nil else {
+            log.warn("Firebase is not set up in this app, so it cannot receive Harkstar's notifications. " +
+                "Call FirebaseApp.configure() before Harkstar.initialize: https://firebase.google.com/docs/cloud-messaging/ios/client")
+            return
+        }
+        let messaging = Messaging.messaging()
+        // Firebase 12.16 can register an app by its installation id instead of an FCM token, when the
+        // app sets FirebaseMessagingInstallationIdEnabled; then there is no token to report, and
+        // Harkstar sends to tokens. Asked by name, since Firebase 11 has no such property.
+        if messaging.responds(to: NSSelectorFromString("isInstallationIdEnabled")),
+           messaging.value(forKey: "installationIdEnabled") as? Bool == true {
+            if !warnedInstallationId {
+                warnedInstallationId = true
+                log.warn("FirebaseMessagingInstallationIdEnabled is on in this app's Info.plist, so Firebase issues no FCM " +
+                    "token and Harkstar's notifications cannot reach it. Remove that setting to receive them.")
+            }
+            return
+        }
+        // Deprecated in Firebase 12.18 alongside the installation-id registration above; still what
+        // every Firebase from 11 on gives a token by.
+        messaging.token { token, _ in
+            // An error is usually no APNs token yet; Firebase posts the refresh notice when it has one.
+            if let token, !token.isEmpty { Harkstar.setPushToken(token) }
+        }
+    }
+
+    // — notification taps —
+
+    /// A tap: counted once, and its deeplink handed over at once — before the open is sent.
+    @MainActor
+    func opened(_ data: [String: String], messageId: String, at: Int64) {
+        let deeplink = data["deeplink"].flatMap(URL.init(string:))
+        queue.async {
+            // A tap iOS delivers twice — to two delegates, or again after a relaunch — is acted on once.
+            if let engine = self.engine, engine.alreadyOpened(messageId) { return }
+            self.run { $0.handleNotificationOpened(data, messageId: messageId, at: at).flush }
+            if let deeplink {
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.open(deeplink) } }
+            }
+        }
+    }
+
+    @MainActor
+    private func open(_ url: URL) {
+        if let handler = onDeeplink {
+            handler(url)
+            return
+        }
+        let scheme = url.scheme?.lowercased() ?? ""
+        let log = self.log
+        if scheme == "https" || scheme == "http" {
+            // As a universal link only: an app that claims it opens; Safari never does.
+            UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { opened in
+                if !opened { log.warn("deeplink \(url) is not a universal link of this app; set Harkstar.onDeeplink to route it") }
+            }
+        } else if ownSchemes().contains(scheme) {
+            UIApplication.shared.open(url)
+        } else {
+            log.warn("deeplink \(url) is in no URL scheme of this app, so it was not opened; set Harkstar.onDeeplink to route it")
+        }
+    }
+
+    /// The URL schemes the app registers in its Info.plist.
+    private func ownSchemes() -> Set<String> {
+        let types = Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]] ?? []
+        return Set(types.flatMap { ($0["CFBundleURLSchemes"] as? [String] ?? []).map { $0.lowercased() } })
+    }
+}
+
+/// Time for a flush after the app leaves the screen: begun now, ended once, from any thread.
+private final class BackgroundTask: @unchecked Sendable {
+    private let lock = NSLock()
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    @MainActor
+    init() {
+        id = UIApplication.shared.beginBackgroundTask(withName: "Harkstar flush") { [weak self] in self?.end() }
+    }
+
+    func end() {
+        lock.lock()
+        let ending = id
+        id = .invalid
+        lock.unlock()
+        guard ending != .invalid else { return }
+        DispatchQueue.main.async { MainActor.assumeIsolated { UIApplication.shared.endBackgroundTask(ending) } }
+    }
+}
 #endif

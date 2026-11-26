@@ -25,6 +25,7 @@ let package = Package(
             name: "Harkstar",
             dependencies: [
                 "HarkstarCore",
+                .product(name: "FirebaseCore", package: "firebase-ios-sdk"),
                 .product(name: "FirebaseMessaging", package: "firebase-ios-sdk"),
             ],
             path: "ios/Sources/Harkstar"
