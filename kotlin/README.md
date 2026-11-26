@@ -39,6 +39,10 @@ megabyte and three redirects; one that cannot be is left out, and the notificati
 Firebase, in the background, also shows `http://` images where the app allows cleartext — so serve
 campaign images over https, and they look the same open or closed.
 
+**While the app is open.** To hide notifications on some screens — a chat, a checkout — switch them
+off and on again with `Harkstar.showForegroundNotifications = false`. One not shown is not counted or
+shown later.
+
 **Deeplinks.** A tapped notification's deeplink opens in your app with an `ACTION_VIEW` intent —
 only in an activity any other app could open itself: exported, and asking no permission. When that
 activity is the one already showing, it is handed the link in `onNewIntent` rather than opened twice.
