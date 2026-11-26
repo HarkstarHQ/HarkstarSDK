@@ -1,0 +1,222 @@
+import Foundation
+@testable import HarkstarCore
+import XCTest
+
+/// The engine's guarantees the scenarios cannot reach — `EngineTest.kt`, in Swift — and the transport.
+final class EngineTests: XCTestCase {
+    /// Calls made the way the facade makes them: each at once, its flush set going without waiting.
+    private final class Calls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var flushes: [Task<Void, Never>] = []
+        let engine: Engine
+        init(_ engine: Engine) { self.engine = engine }
+
+        func run(_ call: (Engine) -> Bool) {
+            if call(engine) {
+                let engine = self.engine
+                let task = Task { _ = await engine.flush() }
+                lock.lock()
+                flushes.append(task)
+                lock.unlock()
+            }
+        }
+
+        private func pending() -> [Task<Void, Never>] {
+            lock.lock()
+            defer { lock.unlock() }
+            return flushes
+        }
+
+        func settle() async {
+            for task in pending() { await task.value }
+            await engine.flush()
+        }
+    }
+
+    /// With each flush waiting on the network, a call made after `reset()` must not run against the
+    /// state from before it.
+    func testACallAfterResetSeesThePersonGone() async throws {
+        let server = SlowServer()
+        let calls = Calls(try makeEngine(CountingStorage(), transport: server))
+        calls.run { $0.identify("alice") }
+        calls.run { $0.track("alice_event") }
+        calls.run { $0.reset() }
+        calls.run { $0.track("after_reset") }
+        calls.run { $0.identify("bob") }
+        calls.run { $0.track("bob_purchase") }
+        await calls.settle()
+
+        let byName = Dictionary(server.events.filter { $0.name != "identify" }.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        XCTAssertEqual(byName["alice_event"]?.user, "alice")
+        XCTAssertNil(byName["after_reset"]?.user)
+        XCTAssertEqual(byName["bob_purchase"]?.user, "bob")
+        // Alice's id, then the one reset made — which Bob signs in on. No second reset for Bob.
+        XCTAssertEqual(Set(server.events.compactMap(\.anonymous)).count, 2, "\(server.events)")
+        XCTAssertEqual(byName["after_reset"]?.anonymous, byName["bob_purchase"]?.anonymous)
+    }
+
+    /// Contract §9: whichever flush sends them, the leaving person's events go in requests of their own.
+    func testTheLeavingPersonsEventsGoInRequestsOfTheirOwnEvenMidFlush() async throws {
+        let server = SlowServer()
+        let calls = Calls(try makeEngine(CountingStorage(), transport: server))
+        calls.run { $0.identify("alice") } // its flush is still out while the rest happens
+        calls.run { $0.track("alice_1") }
+        calls.run { $0.track("alice_2") }
+        calls.run { $0.reset() }
+        calls.run { $0.track("anonymous_1") }
+        calls.run { $0.identify("bob") }
+        calls.run { $0.track("bob_1") }
+        await calls.settle()
+
+        XCTAssertTrue(server.events.contains { $0.name == "bob_1" })
+        let alices = server.requests.filter { $0.contains { $0.user == "alice" } }
+        XCTAssertFalse(alices.isEmpty)
+        for request in alices { XCTAssertTrue(request.allSatisfy { $0.user == "alice" }, "\(request)") }
+    }
+
+    func testANumberJSONCannotHoldIsSentAsNull() async throws {
+        let server = SlowServer(delayMillis: 0)
+        let e = try makeEngine(CountingStorage(), transport: server)
+        _ = e.track("ratio", properties: JSONValue.object(from: ["nan": Double.nan, "inf": Float.infinity, "ok": 1.5, "n": 3, "yes": true]))
+        await e.flush()
+        let props = try XCTUnwrap(server.events.first { $0.name == "ratio" }?.json["properties"] as? [String: Any])
+        XCTAssertTrue(props["nan"] is NSNull)
+        XCTAssertTrue(props["inf"] is NSNull)
+        XCTAssertEqual(props["ok"] as? Double, 1.5)
+        // Integers stay integers, and a Bool is not a number.
+        XCTAssertEqual((props["n"] as? NSNumber).map { CFNumberIsFloatType($0) }, false)
+        XCTAssertEqual(props["yes"] as? Bool, true)
+        XCTAssertEqual((props["yes"] as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() }, true)
+    }
+
+    func testAFullDiskIsLoggedOnceAndEventsAreStillSent() async throws {
+        let server = SlowServer(delayMillis: 0)
+        let log = KeptLog()
+        let storage = CountingStorage()
+        storage.failState = true
+        storage.failNext = .max
+        let e = try makeEngine(storage, transport: server, log: log)
+        for i in 0 ..< 3 { _ = e.track("offline_\(i)") }
+        await e.flush()
+        XCTAssertEqual(server.events.map(\.name), ["offline_0", "offline_1", "offline_2"])
+        // Once, not once per event.
+        XCTAssertEqual(log.warnings.filter { $0.contains("could not save") }.count, 1, "\(log.warnings)")
+    }
+
+    func testAnUnreadableStoreStartsAfreshAndSaysSo() throws {
+        let log = KeptLog()
+        let broken = try makeEngine(CountingStorage(state: #"{"anonymousId": "a", "sessionId": [tru"#), log: log)
+        XCTAssertFalse(broken.anonymousId.isEmpty)
+        XCTAssertTrue(log.warnings.contains { $0.contains("starting afresh") }, "\(log.warnings)")
+
+        let failing = CountingStorage()
+        failing.failLoad = true
+        XCTAssertFalse(try makeEngine(failing).anonymousId.isEmpty)
+    }
+
+    func testASecretKeyIsRefused() {
+        XCTAssertThrowsError(try Engine(
+            config: Configuration(apiKey: " sk_live_x"), device: FixedDevice(platform: "ios", appVersion: "", osVersion: "", model: "", locale: "", timezone: ""),
+            library: LibraryInfo(name: "t", version: "0"), transport: Offline(), storage: CountingStorage(),
+            clock: SystemClock(), ids: RandomIds(), random: FixedRandomness(), log: KeptLog()
+        )) { XCTAssertTrue($0 is SecretKeyError) }
+    }
+
+    func testTimestampsMatchFoundation() {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = TimeZone(identifier: "UTC")
+        format.calendar = Calendar(identifier: .iso8601)
+        format.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
+        var generator = SystemRandomNumberGenerator()
+        let samples: [Int64] = [0, -1, 951_782_400_000, 1_794_297_600_000, 4_107_542_399_999]
+            + (0 ..< 20000).map { _ in Int64.random(in: -2_208_988_800_000 ..< 4_102_444_800_000, using: &generator) }
+        for millis in samples {
+            let date = Date(timeIntervalSince1970: TimeInterval(millis) / 1000)
+            XCTAssertEqual(isoTimestamp(millis), format.string(from: date), "at \(millis)")
+        }
+    }
+
+    func testGzipIsWhatGunzipReads() throws {
+        let body = Data(String(repeating: #"{"event":"add_to_cart","properties":{"sku":"X1"}}"#, count: 50).utf8)
+        let compressed = try XCTUnwrap(Gzip.compress(body))
+        XCTAssertLessThan(compressed.count, body.count / 4)
+        XCTAssertEqual(try runNode(#"process.stdout.write(require("zlib").gunzipSync(require("fs").readFileSync(0)).toString("hex"))"#, input: compressed),
+                       body.map { String(format: "%02x", $0) }.joined())
+    }
+
+    // — the transport —
+
+    func testAKeyThatCannotBeAHeaderIsNoAnswerNotACrash() async {
+        let answer = await URLSessionTransport().post(url: "http://127.0.0.1:9/v1/ingest", apiKey: "pk_live\nx",
+                                                      body: Data("{}".utf8), gzip: false, timeoutMillis: 1000)
+        XCTAssertNil(answer.status)
+    }
+
+    func testAServerThatNeverAnswersIsNoAnswerWithinTheTimeout() async throws {
+        let server = try NodeServer(#"require("net").createServer(() => {}).listen(0, "127.0.0.1", function () { console.log(this.address().port) })"#)
+        defer { server.stop() }
+        let started = Date()
+        let answer = await URLSessionTransport().post(url: "http://127.0.0.1:\(server.port)/v1/ingest", apiKey: "pk_live_x",
+                                                      body: Data("{}".utf8), gzip: false, timeoutMillis: 500)
+        XCTAssertNil(answer.status)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+    }
+
+    func testARedirectIsNotFollowed() async throws {
+        let server = try NodeServer(#"require("http").createServer((q, s) => { s.writeHead(q.url === "/v1/ingest" ? 302 : 202, { location: "/elsewhere" }); s.end("{}") }).listen(0, "127.0.0.1", function () { console.log(this.address().port) })"#)
+        defer { server.stop() }
+        let answer = await URLSessionTransport().post(url: "http://127.0.0.1:\(server.port)/v1/ingest", apiKey: "pk_live_x",
+                                                      body: Data("{}".utf8), gzip: false, timeoutMillis: 5000)
+        XCTAssertEqual(answer.status, 302)
+    }
+
+    func testRetryAfterAsAnHTTPDate() async throws {
+        let server = try NodeServer(#"require("http").createServer((q, s) => { s.writeHead(503, { "retry-after": "Tue, 10 Nov 2026 08:02:00 GMT" }); s.end() }).listen(0, "127.0.0.1", function () { console.log(this.address().port) })"#)
+        defer { server.stop() }
+        let now: Int64 = 1_794_297_600_000
+        let answer = await URLSessionTransport(now: { now }).post(url: "http://127.0.0.1:\(server.port)/v1/ingest", apiKey: "pk_live_x",
+                                                                  body: Data("{}".utf8), gzip: false, timeoutMillis: 5000)
+        XCTAssertEqual(answer.status, 503)
+        XCTAssertEqual(answer.retryAfterSeconds, 120)
+    }
+}
+
+/// A throwaway server written in Node, which the conformance tests need anyway.
+private final class NodeServer {
+    let process = Process()
+    let port: Int
+
+    init(_ script: String) throws {
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["node", "-e", script]
+        let out = Pipe()
+        process.standardOutput = out
+        try process.run()
+        var line = Data()
+        while true {
+            let byte = out.fileHandleForReading.readData(ofLength: 1)
+            if byte.isEmpty || byte == Data([0x0A]) { break }
+            line.append(byte)
+        }
+        port = Int(String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespaces)) ?? 0
+    }
+
+    func stop() { process.terminate() }
+}
+
+private func runNode(_ script: String, input: Data) throws -> String {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    process.arguments = ["node", "-e", script]
+    let stdin = Pipe()
+    let stdout = Pipe()
+    process.standardInput = stdin
+    process.standardOutput = stdout
+    try process.run()
+    stdin.fileHandleForWriting.write(input)
+    try stdin.fileHandleForWriting.close()
+    let output = stdout.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    return String(decoding: output, as: UTF8.self)
+}

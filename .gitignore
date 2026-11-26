@@ -12,3 +12,6 @@ xcuserdata/
 # The Android sample's server and Firebase settings (samples/android/build.gradle.kts).
 samples/android/harkstar.properties
 samples/android/google-services.json
+
+# A library pins nothing: an app resolves Firebase itself, within the range Package.swift declares.
+Package.resolved
