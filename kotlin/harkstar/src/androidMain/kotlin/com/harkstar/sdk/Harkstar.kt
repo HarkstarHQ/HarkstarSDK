@@ -102,6 +102,17 @@ public object Harkstar {
     public var onDeeplink: DeeplinkHandler? = null
 
     /**
+     * Whether a notification that arrives while the app is open is shown. On by default, so it
+     * looks as it would in the background. Can be switched at any time — off while a chat or a
+     * checkout is on screen, say — and applies to the next notification that arrives. One not
+     * shown is not counted as opened, and is not shown later. With the app in the background,
+     * Firebase shows notifications itself and this has no effect.
+     */
+    @JvmStatic
+    @Volatile
+    public var showForegroundNotifications: Boolean = true
+
+    /**
      * Starts the library. Call once, in `Application.onCreate`. Times are in seconds.
      *
      * @throws SecretKeyException for a secret key (`sk_…`): anyone can read a key out of an app.

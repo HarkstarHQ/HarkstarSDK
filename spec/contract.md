@@ -69,6 +69,8 @@ Names follow each platform's conventions; the behaviour is the same everywhere.
 | `handleNotificationOpened(data, messageId)` | Called when a notification is tapped, with its FCM data map and FCM message id. The library notices taps itself; an app with its own Firebase handling calls this. See §8. |
 | `flush()` | Sends what is queued now. |
 | `optOut()` / `optIn()` | Stops and resumes all sending, for consent. See §10. |
+| `onDeeplink` | A handler the app may set, given a tapped notification's deeplink to route itself. See §8. |
+| `showForegroundNotifications` | Whether a notification arriving while the app is open is shown; on by default, settable at any time. See §8. |
 
 There is **no `alias`**. An alias can merge two people, so the server accepts it only from a secret
 key — from the app's backend, never from the app.
@@ -302,7 +304,14 @@ notification with a `campaign_id` is opened, the library:
 2. makes the tag the **active campaign**: every following event carries it as `context.campaign_id`
    until the session ends, another notification is opened, or `reset()` is called (see
    [Decisions](decisions.md));
-3. hands the deeplink to the app.
+3. hands the deeplink to the app, at once — not after the open is sent.
+
+**Where the deeplink goes.** Every library has an `onDeeplink` handler the app may set. Set, the
+library hands it the link and does nothing more: the app routes it — which a React Native or Flutter
+app needs, since a link opened by the native layer bypasses its own navigator. Unset, the library
+opens the link itself, limited to the app — never in another app — and each library's guide says
+exactly how. Either way the link is **untrusted input**: the app checks it as it would any URL from
+outside, since what a notification carries is whatever a campaign was given.
 
 A notification with no `campaign_id` sends nothing and changes no active campaign — though, like the app coming back, its open ends a session already over (§6).
 
@@ -318,6 +327,11 @@ Firebase messages with its own code — its own messaging service on Android, it
 delegate on iOS — forwards them instead, through `setPushToken` and `handleNotificationOpened`. How
 each library connects, how a notification is shown while the app is in the foreground, and who asks
 for permission is that library's design, documented with it. What it reports is this contract.
+
+**While the app is open**, a Harkstar notification is shown as it would be in the background —
+unless the app has switched `showForegroundNotifications` off, which it may do at any time (while a
+chat or a checkout is on screen, say). One not shown is not opened, counted, or shown later. With the
+app in the background the operating system shows notifications, and the switch has no effect.
 
 A library that shows a notification itself, in the foreground, shows its image too, so that it
 looks as Firebase shows it in the background — within the library's own limits on fetching it,

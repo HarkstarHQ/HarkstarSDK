@@ -119,3 +119,24 @@ happens to process them. That needs the same timestamp on a sign-in and the foll
 a phone clock running far ahead (both capped to the moment the batch arrived), or both events over a
 day old (both moved to the moment they arrived). Libraries make it rarer by flushing before
 `reset()`; closing it entirely would need the server to break ties by order within a request.
+
+## Deeplinks the app routes itself
+
+**Chosen:** every library has an `onDeeplink` handler. Set, it receives the link and the library
+opens nothing; unset, the library opens the link within the app.
+
+**Why:** in React Native and Flutter a link opened by the native layer arrives as a fresh URL to the
+whole app — at best a second navigation, at worst a cold restart that loses where the person was.
+Their routers need the link handed to them. A native app with simple links needs nothing, so opening
+the link stays the default.
+
+**Changing it:** making the handler required would remove the default; every app would write it.
+
+## Notifications while the app is open
+
+**Chosen:** shown by default, as in the background; the app can switch that off and on at any time.
+
+**Why:** a notification that vanishes because the app happened to be open looks like a failure. But
+a person reading a chat or paying does not want a banner over it, and turning push handling off
+altogether to hide one would lose the opens. A switch the app flips around those screens is the
+smallest thing that covers it.

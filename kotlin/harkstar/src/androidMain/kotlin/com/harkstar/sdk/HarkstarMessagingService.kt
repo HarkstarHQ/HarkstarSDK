@@ -30,6 +30,7 @@ public open class HarkstarMessagingService : FirebaseMessagingService() {
     }
 
     private fun show(message: RemoteMessage) {
+        if (!Harkstar.showForegroundNotifications) return
         val notification = message.notification ?: return
         val messageId = message.messageId ?: return
         Notifications.show(
