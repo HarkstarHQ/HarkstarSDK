@@ -17,19 +17,22 @@ on:
       - 'scripts/sync-react-native.sh'
       - '.github/workflows/react-native.yml'
   workflow_dispatch:
-    inputs:
-      react-native:
-        description: React Native version
-        default: '0.82.1'
-      react-native-firebase:
-        description: React Native Firebase version
-        default: '26.4.2'
 
 jobs:
   floor-ios:
-    name: The oldest React Native, on iOS (Xcode 26)
+    name: React Native ${{ matrix.react-native }} on iOS, ${{ matrix.harkstar && 'with' || 'without' }} Harkstar
     runs-on: macos-26
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The floor the guide states.
+          - { react-native: '0.82.1', react-native-firebase: '26.4.2', harkstar: true }
+          # The same app without the package: a failure here is React Native's or Firebase's, not ours.
+          - { react-native: '0.82.1', react-native-firebase: '26.4.2', harkstar: false }
+          # The next React Native, should the floor have to move.
+          - { react-native: '0.83.10', react-native-firebase: '26.4.2', harkstar: true }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,4 +51,6 @@ jobs:
           sudo xcode-select -s "$xcode/Contents/Developer"
           xcodebuild -version
       - name: A bare app, built, launched and heard
-        run: scripts/check-react-native-floor.sh "${{ inputs.react-native || '0.82.1' }}" "${{ inputs.react-native-firebase || '26.4.2' }}"
+        env:
+          WITHOUT_HARKSTAR: ${{ matrix.harkstar && '0' || '1' }}
+        run: scripts/check-react-native-floor.sh "${{ matrix.react-native }}" "${{ matrix.react-native-firebase }}"

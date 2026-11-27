@@ -12,6 +12,9 @@
 # No Firebase files: the iOS library in this package has no Firebase in it, and its JavaScript only
 # warns when React Native Firebase is not set up, so events still flow — which is what this proves.
 # Notifications are proved by scripts/check-react-native.sh, on the newest versions.
+#
+# WITHOUT_HARKSTAR=1 builds the same app without the package — React Native and React Native Firebase
+# alone — to tell a failure of theirs from one of ours.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$(pwd)
@@ -43,12 +46,13 @@ tarball=$(ls "$work"/harkstar-react-native-*.tgz)
 step "A bare app from React Native's template"
 (cd "$work" && npx --yes @react-native-community/cli@latest init HkFloor --version "$rn" \
   --skip-git-init --install-pods false --skip-install >/dev/null)
+harkstar=$([ "${WITHOUT_HARKSTAR:-}" = 1 ] && echo "" || echo "$tarball")
 (cd "$app" && npm install --silent >/dev/null && npm install --silent \
-  "@react-native-firebase/app@$rnfb" "@react-native-firebase/messaging@$rnfb" "$tarball" >/dev/null)
+  "@react-native-firebase/app@$rnfb" "@react-native-firebase/messaging@$rnfb" $harkstar >/dev/null)
 
 # As the guide says for an app without Expo: the settings in Info.plist, and React Native Firebase's
 # dynamic frameworks. The app sends to the fake server on this machine, and records one event.
-python3 - "$app" "$port" "$bundle" <<'EOF'
+[ "${WITHOUT_HARKSTAR:-}" = 1 ] || python3 - "$app" "$port" "$bundle" <<'EOF'
 import pathlib, plistlib, sys
 app, port, bundle = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 info = app / 'ios/HkFloor/Info.plist'
@@ -88,10 +92,13 @@ fi
 device=${SIMULATOR:-$(xcrun simctl list devices available | grep -m1 -E "iPhone" | grep -oE '[0-9A-F-]{36}')}
 if ! xcodebuild -workspace "$app/ios/HkFloor.xcworkspace" -scheme HkFloor -configuration Release \
   -destination "id=$device" -derivedDataPath "$work/build" ONLY_ACTIVE_ARCH=YES build -quiet >"$work/build.log" 2>&1; then
-  grep -E "error:|Undefined|ld: " "$work/build.log" | sort -u | head -30
+  # What failed, where, and the symbols a link could not find.
+  grep -E "error:|\(in target '[^']*' from project" "$work/build.log" | grep -E "error|failed" | sort -u | head -20
+  grep -A 25 "Undefined symbols" "$work/build.log" | head -60
   exit 1
 fi
 echo "built"
+if [ "${WITHOUT_HARKSTAR:-}" = 1 ]; then echo "without Harkstar: built, nothing more to check"; exit 0; fi
 
 step "Launched on the Simulator, against the fake server"
 node conformance/server/server.mjs --port $port --host 127.0.0.1 >/dev/null 2>&1 &
