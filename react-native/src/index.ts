@@ -1,3 +1,4 @@
+import * as firebaseMessaging from '@react-native-firebase/messaging';
 import {
   getMessaging,
   getToken,
@@ -99,28 +100,68 @@ try {
   console.warn(`[Harkstar] React Native Firebase is not set up, so this app cannot receive Harkstar's notifications: ${String(error)}`);
 }
 
+// Installation-id registration — React Native Firebase 27 and later — looked up at run time: 26 has
+// neither function, and is still supported.
+type Registration = {
+  register?: (messaging: unknown) => Promise<void>;
+  onRegistered?: (messaging: unknown, next: (installationId: string) => void) => () => void;
+};
+
 function wireFirebase(): void {
   const messaging = getMessaging();
-  let warnedNoToken = false;
+  let byInstallationId = false;
+  // Registered by installation id: until then, tried again each time the app comes back — offline
+  // at launch, or no APNs token yet, the first attempts can all fail.
+  let registered = false;
+  let registerAgain = (): void => {};
 
-  // Installation-id registration (React Native Firebase's `register`) turns Firebase's token off, and
-  // Harkstar sends to tokens: such an app cannot receive Harkstar's notifications yet.
+  // An app that registers with Firebase by its installation id (FirebaseMessagingInstallationIdEnabled,
+  // firebase_messaging_installation_id_enabled) has no token: Firebase refuses the token calls, and
+  // the installation id is reported in its place, once Firebase has registered it — reported earlier,
+  // a send to it would fail and the server count the device dead.
   const tokenApiDisabled = (error: unknown): boolean =>
     (error as { code?: string } | null)?.code === 'messaging/token-api-disabled';
-  const warnNoToken = (error: unknown): void => {
-    if (warnedNoToken) return;
-    warnedNoToken = true;
-    console.warn(`[Harkstar] Firebase issues no FCM token in this app, so Harkstar's notifications cannot reach it: ${String(error)}`);
+  const registerByInstallationId = (error: unknown): void => {
+    if (byInstallationId) return;
+    byInstallationId = true;
+    const { register, onRegistered } = firebaseMessaging as unknown as Registration;
+    if (typeof register !== 'function' || typeof onRegistered !== 'function') {
+      console.warn(`[Harkstar] Firebase issues no FCM token in this app and this React Native Firebase cannot register by installation id, so Harkstar's notifications cannot reach it: ${String(error)}`);
+      return;
+    }
+    onRegistered(messaging, (installationId) => {
+      if (!installationId) return;
+      registered = true;
+      Native.setPushToken(installationId);
+    });
+    let attempting = false;
+    const attempt = (n: number): void => {
+      attempting = true;
+      register(messaging)
+        .then(() => {
+          attempting = false;
+        })
+        .catch(() => {
+          // Usually no APNs token yet, early in a launch: tried again, a little later each time.
+          if (n < 6) setTimeout(() => attempt(n + 1), 1000 * 2 ** n);
+          else attempting = false;
+        });
+    };
+    registerAgain = () => {
+      if (!registered && !attempting) attempt(0);
+    };
+    attempt(0);
   };
 
   const reportToken = (attempt = 0): void => {
+    if (byInstallationId) return;
     getToken(messaging)
       .then((token) => {
         if (token) Native.setPushToken(token);
       })
       .catch((error: unknown) => {
         if (tokenApiDisabled(error)) {
-          warnNoToken(error);
+          registerByInstallationId(error);
           return;
         }
         // Usually no APNs token yet, early in a launch: tried again, a little later each time.
@@ -131,12 +172,14 @@ function wireFirebase(): void {
   try {
     onTokenRefresh(messaging, (token) => Native.setPushToken(token));
   } catch (error) {
-    if (tokenApiDisabled(error)) warnNoToken(error);
+    if (tokenApiDisabled(error)) registerByInstallationId(error);
     else console.warn(`[Harkstar] could not follow token refreshes: ${String(error)}`);
   }
   // As the native libraries do: the token is asked for again each time the app comes back.
   AppState.addEventListener('change', (state) => {
-    if (state === 'active') reportToken();
+    if (state !== 'active') return;
+    if (byInstallationId) registerAgain();
+    else reportToken();
   });
 
   // Android: a notification arriving while the app is open reaches React Native Firebase's service,

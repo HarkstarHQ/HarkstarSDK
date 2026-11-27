@@ -17,6 +17,8 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.google.android.gms.tasks.Task
+import com.google.firebase.installations.FirebaseInstallations
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -439,6 +441,10 @@ public object Harkstar {
     }
 
     private fun fetchPushToken() {
+        if (registersByInstallationId()) {
+            registerByInstallationId()
+            return
+        }
         try {
             FirebaseMessaging.getInstance().token
                 .addOnSuccessListener { token -> if (!token.isNullOrEmpty()) setPushToken(token) }
@@ -448,6 +454,47 @@ public object Harkstar {
                 "Firebase is not set up in this app, so it cannot receive Harkstar's notifications. " +
                     "Set up Firebase Messaging first: https://firebase.google.com/docs/cloud-messaging/android/client",
             )
+        }
+    }
+
+    /**
+     * Whether the app registers with Firebase by its installation id rather than a token: its manifest
+     * says so (`firebase_messaging_installation_id_enabled`, firebase-messaging 25.1 and later). Then
+     * Firebase refuses the token calls, and the installation id is what a message is sent to.
+     */
+    private fun registersByInstallationId(): Boolean = try {
+        @Suppress("DEPRECATION")
+        app.packageManager.getApplicationInfo(app.packageName, PackageManager.GET_META_DATA)
+            .metaData?.getBoolean("firebase_messaging_installation_id_enabled", false) == true
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * Registers the app with Firebase by its installation id, and reports that id once Firebase has
+     * registered it — reported earlier, a send to it would fail and the server count the device dead.
+     * Firebase's `register()` is asked for by name: the library builds against an older Firebase,
+     * whose apps it still supports, and which has none.
+     */
+    private fun registerByInstallationId() {
+        try {
+            val messaging = FirebaseMessaging.getInstance()
+            @Suppress("UNCHECKED_CAST")
+            val registered = messaging.javaClass.getMethod("register").invoke(messaging) as Task<Void>
+            registered
+                .addOnSuccessListener {
+                    FirebaseInstallations.getInstance().id
+                        .addOnSuccessListener { id -> if (!id.isNullOrEmpty()) setPushToken(id) }
+                        .addOnFailureListener { e -> warn("could not read the installation id from Firebase: $e") }
+                }
+                .addOnFailureListener { e -> warn("could not register this app with Firebase: $e") }
+        } catch (e: NoSuchMethodException) {
+            warn(
+                "This app's manifest asks Firebase to register by installation id, but its Firebase " +
+                    "Messaging is older than 25.1, which cannot: Harkstar's notifications cannot reach it.",
+            )
+        } catch (e: Exception) {
+            warn("could not register this app with Firebase: $e")
         }
     }
 

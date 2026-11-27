@@ -37,6 +37,12 @@ kotlin {
         aarMetadata {
             minCompileSdk = 34
         }
+        optimization {
+            consumerKeepRules.apply {
+                publish = true
+                file("consumer-rules.pro")
+            }
+        }
     }
 
     sourceSets {

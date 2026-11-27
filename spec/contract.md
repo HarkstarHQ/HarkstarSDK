@@ -65,7 +65,7 @@ Names follow each platform's conventions; the behaviour is the same everywhere.
 | `screen(name, properties?)` | Records a screen view. |
 | `identify(userId, traits?, userHash?)` | Says who signed in, and sets traits on them. See §7. |
 | `reset()` | Signs the user out of this device. See §9. |
-| `setPushToken(token)` | Hands the library the device's FCM token. The library gets it from Firebase itself; an app calls this only if it handles Firebase messages with its own code. |
+| `setPushToken(token)` | Hands the library the device's FCM token — or, for an app that registers with Firebase by its installation id, that id, once Firebase has registered it. The library gets it from Firebase itself; an app calls this only if it handles Firebase messages with its own code. |
 | `handleNotificationOpened(data, messageId)` | Called when a notification is tapped, with its FCM data map and FCM message id. The library notices taps itself; an app with its own Firebase handling calls this. See §8. |
 | `flush()` | Sends what is queued now. |
 | `optOut()` / `optIn()` | Stops and resumes all sending, for consent. See §10. |
@@ -353,6 +353,12 @@ extension; the iOS library ships one the app adds as a target.
 The server records a device only from an `identify`, and **a push token belongs to whichever device
 reported it last**, by the event's time. So:
 
+- **The token, or the installation id.** An app can register with Firebase by its installation id
+  rather than an FCM token (`firebase_messaging_installation_id_enabled`,
+  `FirebaseMessagingInstallationIdEnabled`); Firebase then refuses it a token. The library follows
+  the app's Firebase: it registers the app, and once Firebase has registered it, the installation id
+  is the `push_token` — never earlier, or a send to it fails and the server counts the device dead.
+  Everything below holds for either.
 - **When the token arrives or changes** — FCM issues it after start, and rotates it — the library
   stores it and sends an `identify` carrying `context.push_token`: for the signed-in user if there
   is one, otherwise signed out. A token the same as the stored one is not reported again.

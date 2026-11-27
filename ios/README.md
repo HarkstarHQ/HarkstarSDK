@@ -144,9 +144,12 @@ func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive respo
 ```
 
 **If your app takes Firebase's token itself**, through `Messaging.messaging().delegate`, nothing
-changes: the library reads the token without the delegate. Firebase's installation-id registration
-(`FirebaseMessagingInstallationIdEnabled` in Info.plist) issues no token, so Harkstar cannot reach an
-app that turns it on; the library says so in a warning.
+changes: the library reads the token without the delegate.
+
+**Registering by installation id.** An app that sets `FirebaseMessagingInstallationIdEnabled` in
+Info.plist (Firebase 12.16 and later) has no FCM token: Firebase registers it by its installation id
+instead. The library follows the app's choice — it registers the app with Firebase, and reports the
+installation id once Firebase has registered it. Nothing to wire.
 
 **Settings.** `initialize` also takes `endpoint`, `flushAt`, `flushInterval`, `maxQueueSize`,
 `requestTimeout` (seconds), `debug` and `autoNotifications`. With `debug` on, the library logs what it

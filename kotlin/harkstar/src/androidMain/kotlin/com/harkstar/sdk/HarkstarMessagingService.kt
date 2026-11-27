@@ -20,6 +20,17 @@ public open class HarkstarMessagingService : FirebaseMessagingService() {
         Harkstar.setPushToken(token)
     }
 
+    /**
+     * The installation id, once Firebase has registered the app by it — for an app whose manifest
+     * sets `firebase_messaging_installation_id_enabled` (firebase-messaging 25.1 and later), which has
+     * no token. Not marked `override`: the library builds against an older Firebase, which has no such
+     * method; with 25.1 and later this overrides Firebase's all the same, by name and signature.
+     */
+    @Suppress("unused")
+    public open fun onRegistered(installationId: String) {
+        Harkstar.setPushToken(installationId)
+    }
+
     override fun onMessageReceived(message: RemoteMessage) {
         try {
             show(message)

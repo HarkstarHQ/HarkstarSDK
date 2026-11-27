@@ -49,7 +49,10 @@ Harkstar.reset();                                // on sign-out
 
 The library starts natively, before your JavaScript, from the settings the plugin wrote — so the
 notification tap that launched the app is counted, as in a native app. Every call returns at once and
-never throws. The push token comes from React Native Firebase; nothing to wire.
+never throws. The push token comes from React Native Firebase; nothing to wire. An app that registers
+with Firebase by its installation id (React Native Firebase 27 and later, with
+`messaging_installation_id_enabled`) has no token: the library reports the installation id instead,
+once Firebase has registered it.
 
 **Deeplinks.** Your router takes them. In React Native the library never opens a link itself: the tap
 that launched the app arrives before any JavaScript runs, so its link is held until you add a

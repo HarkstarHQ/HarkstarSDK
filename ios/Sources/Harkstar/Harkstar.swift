@@ -4,6 +4,7 @@
 // setPushToken. Everything else is the same library.
 #if !HARKSTAR_NO_FIREBASE
 import FirebaseCore
+import FirebaseInstallations
 import FirebaseMessaging
 #endif
 import Foundation
@@ -261,7 +262,13 @@ final class Runtime: @unchecked Sendable {
 
     // Touched on the main thread only.
     private var proxy: NotificationProxy?
+    // Registration by installation id, under way, and when it last succeeded. Firebase posts its
+    // token notice while it registers, and that notice brings the library back here: without these,
+    // each registration started the next, until the app ran out of stack.
+    private var registering = false
+    private var registration = 0
     private var warnedInstallationId = false
+    private var registeredAt: Date?
     private var observers: [NSObjectProtocol] = []
 
     var onDeeplink: (@MainActor @Sendable (URL) -> Void)? {
@@ -328,7 +335,7 @@ final class Runtime: @unchecked Sendable {
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [unowned self] _ in
             MainActor.assumeIsolated { self.becameActive() }
         })
-        observers.append(center.addObserver(forName: Self.tokenRefreshed, object: nil, queue: nil) { [unowned self] _ in
+        observers.append(center.addObserver(forName: Self.tokenRefreshed, object: nil, queue: .main) { [unowned self] _ in
             MainActor.assumeIsolated { self.fetchToken() }
         })
 
@@ -531,15 +538,11 @@ final class Runtime: @unchecked Sendable {
         }
         let messaging = Messaging.messaging()
         // Firebase 12.16 can register an app by its installation id instead of an FCM token, when the
-        // app sets FirebaseMessagingInstallationIdEnabled; then there is no token to report, and
-        // Harkstar sends to tokens. Asked by name, since Firebase 11 has no such property.
+        // app sets FirebaseMessagingInstallationIdEnabled; then there is no token, and the installation
+        // id is what Harkstar sends to. Asked by name, since Firebase 11 has no such property.
         if messaging.responds(to: NSSelectorFromString("isInstallationIdEnabled")),
            messaging.value(forKey: "installationIdEnabled") as? Bool == true {
-            if !warnedInstallationId {
-                warnedInstallationId = true
-                log.warn("FirebaseMessagingInstallationIdEnabled is on in this app's Info.plist, so Firebase issues no FCM " +
-                    "token and Harkstar's notifications cannot reach it. Remove that setting to receive them.")
-            }
+            registerByInstallationId(messaging)
             return
         }
         // Deprecated in Firebase 12.18 alongside the installation-id registration above; still what
@@ -550,6 +553,83 @@ final class Runtime: @unchecked Sendable {
         }
         #endif
     }
+
+    #if !HARKSTAR_NO_FIREBASE
+    /// Registers the app with Firebase by its installation id, and reports that id once Firebase has
+    /// registered it — reported earlier, a send to it would fail and the server count the device dead.
+    /// Firebase's `register` is asked for by name: the library builds against Firebase from 11, which
+    /// has none. It needs the APNs token: until there is one it fails, and is tried again a little
+    /// later each time, and whenever the app comes back.
+    @MainActor
+    private func registerByInstallationId(_ messaging: Messaging, attempt: Int = 0) {
+        let register = NSSelectorFromString("registerWithCompletion:")
+        guard messaging.responds(to: register) else {
+            guard !warnedInstallationId else { return }
+            warnedInstallationId = true
+            log.warn("This app's Info.plist asks Firebase to register by installation id, but its Firebase " +
+                "cannot (12.16 and later can): Harkstar's notifications cannot reach it.")
+            return
+        }
+        guard !registering || attempt > 0 else { return }
+        // Registered a moment ago — this is Firebase's notice of it, or the app coming straight back:
+        // the id is read again, which is cheap, rather than registered again.
+        if attempt == 0, let registeredAt, Date().timeIntervalSince(registeredAt) < 60 {
+            reportInstallationId()
+            return
+        }
+        registering = true
+        registration += 1
+        let this = registration
+        // Firebase not answering at all would leave `registering` set for good, and nothing registered
+        // again until the app restarts: after a minute it no longer counts as under way.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
+            MainActor.assumeIsolated { if self.registration == this { self.registering = false } }
+        }
+        // Sendable, and touching nothing of the main thread's: Firebase calls it on a queue of its own,
+        // and a closure made here would otherwise be the main actor's, and stop the app when called
+        // anywhere else.
+        let completion: @convention(block) @Sendable (Error?) -> Void = { error in
+            let failure = error.map { String(describing: $0) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { Harkstar.runtime.registered(failure: failure, attempt: attempt) }
+            }
+        }
+        _ = messaging.perform(register, with: completion)
+    }
+
+    @MainActor
+    private func registered(failure: String?, attempt: Int) {
+        guard let failure else {
+            registering = false
+            registeredAt = Date()
+            reportInstallationId()
+            return
+        }
+        guard attempt < 6 else {
+            registering = false
+            log.warn("Firebase could not register this app by its installation id: \(failure)")
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(1 << attempt)) {
+            MainActor.assumeIsolated {
+                guard FirebaseApp.app() != nil else {
+                    self.registering = false
+                    return
+                }
+                self.registerByInstallationId(Messaging.messaging(), attempt: attempt + 1)
+            }
+        }
+    }
+
+    /// The installation id, reported — only once Firebase has registered the app by it.
+    @MainActor
+    private func reportInstallationId() {
+        // Sendable: Firebase may call it on its own queue.
+        Installations.installations().installationID { @Sendable id, _ in
+            if let id, !id.isEmpty { Harkstar.setPushToken(id) }
+        }
+    }
+    #endif
 
     // — notification taps —
 

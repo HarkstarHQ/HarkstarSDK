@@ -104,6 +104,8 @@ to one service only, and your manifest's wins. Either:
   override fun onNewToken(token: String) = Harkstar.setPushToken(token)
   ```
 
+  (and, if the app registers by installation id — below — `onRegistered` the same way).
+
   Notifications arriving while the app is open are then yours to show — or the library's, as its
   own service would have shown them, image and tap included:
 
@@ -119,6 +121,12 @@ to one service only, and your manifest's wins. Either:
   data and `google.message_id` as string extras — the library notices those as it does for
   Firebase's own notifications — or call `Harkstar.handleNotificationOpened(message.data,
   message.messageId)` when it is tapped.
+
+**Registering by installation id.** An app whose manifest sets
+`firebase_messaging_installation_id_enabled` (firebase-messaging 25.1 and later) has no FCM token:
+Firebase registers it by its installation id instead. The library follows the app's choice — it
+registers the app with Firebase, and reports the installation id once Firebase has registered it.
+Nothing to wire; a service that extends the library's calls `super.onRegistered`.
 
 **Launch modes.** Taps are noticed when an activity is created or resumed, and when a `singleTop` or
 `singleTask` activity is handed the tap in `onNewIntent` — for a `ComponentActivity` (every
