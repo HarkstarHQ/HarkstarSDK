@@ -11,9 +11,15 @@ enum NotificationTap {
     static let messageIdKey = "gcm.message_id"
     private static let firebaseKeys: Set<String> = ["aps", "from", "collapse_key", "fcm_options"]
 
-    /// The FCM data map and message id; nil when this is not a Firebase notification.
+    /// The server's mark on every message it sends (`harkstar: "1"`, contract §8).
+    static let markerKey = "harkstar"
+
+    /// The FCM data map and message id; nil when this is not a Firebase notification — or, in a
+    /// library that shares Firebase with the app's own messages (`sharesFirebaseWithApp`), not a
+    /// Harkstar one: those are the app's, and the library leaves them alone.
     static func parse(_ userInfo: [AnyHashable: Any]) -> (data: [String: String], messageId: String)? {
         guard let messageId = userInfo[messageIdKey].map({ "\($0)" }) else { return nil }
+        if Harkstar.runtime.sharesFirebase, userInfo[markerKey] as? String != "1" { return nil }
         return (data(userInfo), messageId)
     }
 

@@ -63,15 +63,20 @@ public final class Harkstar: NSObject {
         set { runtime.showForeground = newValue }
     }
 
-    /// For a library built on this one, whose framework puts notification delegates of its own after
-    /// the library's — React Native's, where React Native Firebase's and `expo-notifications`' answer
-    /// "show nothing" unless the app's JavaScript says otherwise. On, a Harkstar notification arriving
-    /// while the app is open is shown as `showForegroundNotifications` says, whatever those delegates
-    /// answer; they still hear it arrive. Off — the default, and what a native app wants — the app's
-    /// own delegate decides. Not for apps.
-    @objc public static var decidesForegroundPresentation: Bool {
-        get { runtime.decidesForeground }
-        set { runtime.decidesForeground = newValue }
+    /// For a library built on this one, in a framework where Firebase's messages are not only
+    /// Harkstar's — React Native's, beside React Native Firebase. On:
+    /// - the library acts only on messages the server marked as Harkstar's (`harkstar: "1"`, contract
+    ///   §8): their display while the app is open, their taps and deeplinks. The app's own are left
+    ///   to the app;
+    /// - for those, the library's own answer on showing them while the app is open stands
+    ///   (`showForegroundNotifications`), whatever the delegates after it answer — React Native
+    ///   Firebase's and `expo-notifications'` say "show nothing" unless JavaScript configures them.
+    ///   They still hear each one arrive.
+    /// Off — the default, and what a native app wants — every Firebase notification is the library's
+    /// to count, and the app's own delegate decides how it shows. Set before `initialize`; not for apps.
+    @objc public static var sharesFirebaseWithApp: Bool {
+        get { runtime.sharesFirebase }
+        set { runtime.sharesFirebase = newValue }
     }
 
     /// For a library built on this one — React Native's, Flutter's: the name and version its events
@@ -232,7 +237,7 @@ final class Runtime: @unchecked Sendable {
     private let lock = NSLock()
     private var _onDeeplink: (@MainActor @Sendable (URL) -> Void)?
     private var _showForeground = true
-    private var _decidesForeground = false
+    private var _sharesFirebase = false
     private var _library = LibraryInfo(name: "harkstar-ios", version: Harkstar.version)
     private var started = false
 
@@ -269,9 +274,9 @@ final class Runtime: @unchecked Sendable {
         set { locked { _showForeground = newValue } }
     }
 
-    var decidesForeground: Bool {
-        get { locked { _decidesForeground } }
-        set { locked { _decidesForeground = newValue } }
+    var sharesFirebase: Bool {
+        get { locked { _sharesFirebase } }
+        set { locked { _sharesFirebase = newValue } }
     }
 
     /// What events report as `context.library`: this library, or one built on it.

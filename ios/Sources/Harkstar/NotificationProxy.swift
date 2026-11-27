@@ -113,8 +113,9 @@ final class NotificationProxy: NSObject, UNUserNotificationCenterDelegate {
             let harkstar = NotificationTap.parse(notification.value.request.content.userInfo) != nil
             let hidden = !Harkstar.runtime.showForeground && harkstar
             // In a bridge whose framework's delegates answer for notifications that are not theirs
-            // (`decidesForegroundPresentation`), the library's own answer stands for its notifications.
-            let own = harkstar && Harkstar.runtime.decidesForeground ? Harkstar.presentationOptions(for: notification.value) : nil
+            // (`sharesFirebaseWithApp`), the library's own answer stands for its notifications — which
+            // there are only the server-marked ones: `harkstar` is false for the app's own.
+            let own = harkstar && Harkstar.runtime.sharesFirebase ? Harkstar.presentationOptions(for: notification.value) : nil
             let finishing: @Sendable (UNNotificationPresentationOptions) -> Void = { [weak self] options in
                 if new { DispatchQueue.main.async { MainActor.assumeIsolated { self?.finish(key) } } }
                 done.value(own ?? (hidden ? [] : options))

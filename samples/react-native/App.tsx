@@ -79,7 +79,7 @@ export default function App() {
             const n = (testNotifications += 1);
             showAsForegroundMessage({
               messageId: `test-${Date.now()}-${n}`,
-              data: { campaign_id: 'cmp_sample', deeplink: `harkstarrn://promo?campaign_id=cmp_sample&tap=test${n}` },
+              data: { harkstar: '1', campaign_id: 'cmp_sample', deeplink: `harkstarrn://promo?campaign_id=cmp_sample&tap=test${n}` },
               notification: { title: 'Harkstar test', body: `Test ${n}` },
             });
           }}

@@ -117,6 +117,24 @@ public object Harkstar {
     private var library: Pair<String, String> = "harkstar-android" to VERSION
 
     /**
+     * For a library built on this one, in a framework where Firebase's messages are not only
+     * Harkstar's — React Native's, beside React Native Firebase. On, the library acts only on
+     * messages the server marked as Harkstar's (`harkstar: "1"`, contract §8) — the taps it notices
+     * and the notifications [showNotification] shows; the app's own are left to the app. Off — the
+     * default, and what a native app wants — every Firebase notification is the library's to count.
+     * Set before [initialize]; not for apps.
+     */
+    @JvmStatic
+    @Volatile
+    public var sharesFirebaseWithApp: Boolean = false
+
+    /** Whether a message with [data] is this library's to act on (see [sharesFirebaseWithApp]). */
+    internal fun accepts(data: Map<String, String>): Boolean =
+        !sharesFirebaseWithApp || data[MARKER] == "1"
+
+    private const val MARKER = "harkstar"
+
+    /**
      * For a library built on this one — React Native's, Flutter's: the name and version its events
      * report as `context.library` (contract §5), in place of `harkstar-android`. Called before
      * [initialize]; not for apps.
@@ -285,7 +303,7 @@ public object Harkstar {
         channelId: String? = null,
         color: String? = null,
     ) {
-        if (!showForegroundNotifications) return
+        if (!showForegroundNotifications || !accepts(data)) return
         val app = context.applicationContext
         val snapshot = data.toMap()
         val show = {
@@ -512,7 +530,7 @@ public object Harkstar {
                     (extras.get(key) as? String)?.let { strings[key] = it }
                 }
                 strings["google.message_id"] = messageId
-                NotificationTap.parse(strings)?.let { (data, id) -> opened(data, id) }
+                NotificationTap.parse(strings)?.let { (data, id) -> if (accepts(data)) opened(data, id) }
             } catch (e: Exception) {
                 warn("could not read a notification tap: $e")
             }

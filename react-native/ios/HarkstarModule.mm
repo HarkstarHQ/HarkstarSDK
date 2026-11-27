@@ -40,29 +40,14 @@ __attribute__((constructor)) static void HarkstarObserveLaunch(void)
                                                 }];
 }
 
-/// JavaScript has one kind of number. A whole one is sent as an integer — `12` in JavaScript is what a
-/// native app means by `12`, not `12.0` — so the same event has the same property types from every
-/// platform; a fractional one stays a double, and a boolean a boolean.
-static id HarkstarValue(id value)
+/// Properties and traits, from the JSON text JavaScript sends: a null stays NSNull, 12 an integer and
+/// 12.5 a double — NSJSONSerialization types its numbers as they were written, and the library sends
+/// each as its type says. Anything but a JSON object is no properties.
+static NSDictionary *HarkstarJSON(NSString *json)
 {
-  if ([value isKindOfClass:NSDictionary.class]) {
-    NSMutableDictionary *result = [NSMutableDictionary dictionaryWithCapacity:[value count]];
-    [value enumerateKeysAndObjectsUsingBlock:^(id key, id item, BOOL *stop) {
-      result[key] = HarkstarValue(item);
-    }];
-    return result;
-  }
-  if ([value isKindOfClass:NSArray.class]) {
-    NSMutableArray *result = [NSMutableArray arrayWithCapacity:[value count]];
-    for (id item in value) [result addObject:HarkstarValue(item)];
-    return result;
-  }
-  if ([value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID()) {
-    double number = [value doubleValue];
-    // Whole, and within the range a double holds exactly (2^53).
-    if (number == floor(number) && fabs(number) <= 9007199254740992.0) return @((long long)number);
-  }
-  return value;
+  NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
+  id parsed = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+  return [parsed isKindOfClass:NSDictionary.class] ? parsed : @{};
 }
 
 @implementation HarkstarModule
@@ -82,9 +67,10 @@ RCT_EXPORT_MODULE(Harkstar)
   NSString *endpoint = [settings[@"Endpoint"] isKindOfClass:NSString.class] ? settings[@"Endpoint"]
                                                                             : @"https://ingest.harkstar.com";
   [Harkstar setLibraryName:@"harkstar-react-native" version:HARKSTAR_REACT_NATIVE_VERSION];
-  // React Native Firebase's and expo-notifications' delegates sit after the library's, and show nothing
-  // unless the app's JavaScript says so: Harkstar's notifications are shown as the library decides.
-  Harkstar.decidesForegroundPresentation = YES;
+  // Firebase's messages here are not only Harkstar's: the library acts only on the server-marked ones,
+  // and for those its own answer on showing them while the app is open stands — React Native
+  // Firebase's and expo-notifications' delegates show nothing unless JavaScript says so.
+  Harkstar.sharesFirebaseWithApp = YES;
   [Harkstar initializeWithApiKey:apiKey
                         endpoint:endpoint
                          flushAt:[self integer:settings[@"FlushAt"] or:20]
@@ -142,19 +128,19 @@ RCT_EXPORT_MODULE(Harkstar)
   }
 }
 
-- (void)track:(NSString *)event properties:(NSDictionary *)properties
+- (void)track:(NSString *)event propertiesJson:(NSString *)propertiesJson
 {
-  [Harkstar trackEvent:event properties:HarkstarValue(properties ?: @{})];
+  [Harkstar trackEvent:event properties:HarkstarJSON(propertiesJson)];
 }
 
-- (void)screen:(NSString *)name properties:(NSDictionary *)properties
+- (void)screen:(NSString *)name propertiesJson:(NSString *)propertiesJson
 {
-  [Harkstar screen:name properties:HarkstarValue(properties ?: @{})];
+  [Harkstar screen:name properties:HarkstarJSON(propertiesJson)];
 }
 
-- (void)identify:(NSString *)userId traits:(NSDictionary *)traits userHash:(NSString *)userHash
+- (void)identify:(NSString *)userId traitsJson:(NSString *)traitsJson userHash:(NSString *)userHash
 {
-  [Harkstar identify:userId traits:HarkstarValue(traits ?: @{}) userHash:userHash];
+  [Harkstar identify:userId traits:HarkstarJSON(traitsJson) userHash:userHash];
 }
 
 - (void)reset { [Harkstar reset]; }

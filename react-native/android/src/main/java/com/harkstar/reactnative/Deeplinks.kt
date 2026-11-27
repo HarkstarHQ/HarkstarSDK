@@ -11,19 +11,21 @@ internal object Deeplinks {
     private var live: HarkstarModule? = null
     private var warned = false
 
-    fun receive(url: String) {
-        val module = synchronized(this) {
-            live ?: run {
-                held += url
-                if (!warned) {
-                    warned = true
-                    Log.i("Harkstar", "a notification's deeplink is held for JavaScript: import " +
-                        "@harkstar/react-native and add Harkstar.onDeeplink(...) to route it.")
-                }
-                null
-            }
+    // Delivered under the lock, so a reload's invalidate — which takes it to release the module —
+    // cannot tear the module down between choosing it and emitting through it. Emitting only queues
+    // the event for JavaScript; it does not wait for it.
+    fun receive(url: String) = synchronized(this) {
+        val module = live
+        if (module != null) {
+            module.deliver(url)
+            return@synchronized
         }
-        module?.deliver(url)
+        held += url
+        if (!warned) {
+            warned = true
+            Log.i("Harkstar", "a notification's deeplink is held for JavaScript: import " +
+                "@harkstar/react-native and add Harkstar.onDeeplink(...) to route it.")
+        }
     }
 
     /** The held links, once; from now on links go to [module]. */

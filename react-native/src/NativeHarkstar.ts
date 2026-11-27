@@ -7,9 +7,12 @@ import { TurboModuleRegistry } from 'react-native';
  * starts it.
  */
 export interface Spec extends TurboModule {
-  track(event: string, properties: CodegenTypes.UnsafeObject): void;
-  screen(name: string, properties: CodegenTypes.UnsafeObject): void;
-  identify(userId: string, traits: CodegenTypes.UnsafeObject, userHash: string | null): void;
+  // Properties and traits cross as JSON text, parsed natively: what JSON says arrives as it was said —
+  // a null as null, 12 as an integer and 12.5 as a decimal — on both platforms alike, where React
+  // Native's own conversion drops nulls on iOS and makes every number a double.
+  track(event: string, propertiesJson: string): void;
+  screen(name: string, propertiesJson: string): void;
+  identify(userId: string, traitsJson: string, userHash: string | null): void;
   reset(): void;
   flush(): void;
   optOut(): void;

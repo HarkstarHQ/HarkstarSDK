@@ -44,16 +44,40 @@ const SETTINGS = [
   ['requestTimeout', 'RequestTimeout', 'REQUEST_TIMEOUT'],
 ];
 
+// Each option as the native libraries read it — checked here, at build time, where a mistake is a
+// clear error rather than a setting silently replaced by its default on the phone.
+const INTEGERS = { flushAt: 1, flushInterval: 1, maxQueueSize: 1, requestTimeout: 1 };
+
+function fail(message) {
+  throw new Error(`@harkstar/react-native: ${message}`);
+}
+
 function check(props) {
   const apiKey = typeof props?.apiKey === 'string' ? props.apiKey.trim() : '';
-  if (!apiKey) {
-    throw new Error('@harkstar/react-native: the config plugin needs your publishable key: ["@harkstar/react-native", { "apiKey": "pk_live_…" }]');
-  }
+  if (!apiKey) fail('the config plugin needs your publishable key: ["@harkstar/react-native", { "apiKey": "pk_live_…" }]');
   // Anyone can read a key out of an app: a secret key never goes in one.
-  if (apiKey.startsWith('sk_')) {
-    throw new Error('@harkstar/react-native: "apiKey" is a secret key (sk_…). An app takes a publishable key (pk_…).');
+  if (apiKey.startsWith('sk_')) fail('"apiKey" is a secret key (sk_…). An app takes a publishable key (pk_…).');
+  if (!apiKey.startsWith('pk_')) fail('"apiKey" should be a publishable key, starting pk_ — copy it from your project\'s settings.');
+  const checked = { ...props, apiKey };
+  // Unset — undefined or null, as an app.config.js with an unset variable gives — is the default.
+  for (const key of Object.keys(checked)) if (checked[key] === null) delete checked[key];
+  if (checked.endpoint !== undefined) {
+    if (typeof checked.endpoint !== 'string' || !/^https?:\/\/\S+$/.test(checked.endpoint.trim())) {
+      fail(`"endpoint" should be an http(s) address, like https://ingest.harkstar.com — not ${JSON.stringify(checked.endpoint)}.`);
+    }
+    checked.endpoint = checked.endpoint.trim();
   }
-  return { ...props, apiKey };
+  if (checked.debug !== undefined && typeof checked.debug !== 'boolean') fail('"debug" should be true or false.');
+  for (const [key, least] of Object.entries(INTEGERS)) {
+    const value = checked[key];
+    if (value !== undefined && !(Number.isInteger(value) && value >= least)) {
+      fail(`"${key}" should be a whole number, at least ${least} — not ${JSON.stringify(value)}.`);
+    }
+  }
+  if (checked.notificationServiceExtension !== undefined && typeof checked.notificationServiceExtension !== 'boolean') {
+    fail('"notificationServiceExtension" should be true or false.');
+  }
+  return checked;
 }
 
 function withHarkstarIos(config, props) {
@@ -138,8 +162,13 @@ function withExtensionFiles(config) {
 function withExtensionTarget(config) {
   return withXcodeProject(config, (config) => {
     const project = config.modResults;
-    if (project.pbxTargetByName(EXTENSION)) return config;
     const bundleId = `${config.ios?.bundleIdentifier}.${EXTENSION}`;
+    warnOfOtherExtensions(project);
+    if (project.pbxTargetByName(EXTENSION)) {
+      // Made on an earlier prebuild: its settings follow the app's as they are now.
+      applyExtensionSettings(project, config, bundleId);
+      return config;
+    }
 
     const group = project.addPbxGroup(['NotificationService.swift', 'Info.plist'], EXTENSION, EXTENSION);
     const groups = project.hash.project.objects.PBXGroup;
@@ -159,24 +188,51 @@ function withExtensionTarget(config) {
     project.addBuildPhase([], 'PBXResourcesBuildPhase', 'Resources', target.uuid);
     project.addBuildPhase([], 'PBXFrameworksBuildPhase', 'Frameworks', target.uuid);
 
+    applyExtensionSettings(project, config, bundleId);
     const team = config.ios?.appleTeamId;
-    const settings = project.pbxXCBuildConfigurationSection();
-    for (const key of Object.keys(settings)) {
-      const build = settings[key].buildSettings;
-      if (!build || build.PRODUCT_NAME !== `"${EXTENSION}"`) continue;
-      build.INFOPLIST_FILE = `${EXTENSION}/Info.plist`;
-      build.IPHONEOS_DEPLOYMENT_TARGET = '15.1';
-      build.SWIFT_VERSION = '5.0';
-      build.TARGETED_DEVICE_FAMILY = '"1,2"';
-      build.CODE_SIGN_STYLE = 'Automatic';
-      // The App Store wants an extension's version to be its app's.
-      build.MARKETING_VERSION = config.version ?? '1.0.0';
-      build.CURRENT_PROJECT_VERSION = config.ios?.buildNumber ?? '1';
-      if (team) build.DEVELOPMENT_TEAM = team;
-    }
     if (team) project.addTargetAttribute('DevelopmentTeam', team, target);
     return config;
   });
+}
+
+/**
+ * The extension's settings, from the app's: on every prebuild, not only the one that made the target —
+ * a version, build number, bundle id or team changed since must reach the extension too, or the App
+ * Store refuses the pair.
+ */
+function applyExtensionSettings(project, config, bundleId) {
+  const team = config.ios?.appleTeamId;
+  const settings = project.pbxXCBuildConfigurationSection();
+  for (const key of Object.keys(settings)) {
+    const build = settings[key].buildSettings;
+    if (!build || (build.PRODUCT_NAME !== `"${EXTENSION}"` && build.PRODUCT_NAME !== EXTENSION)) continue;
+    build.INFOPLIST_FILE = `${EXTENSION}/Info.plist`;
+    build.IPHONEOS_DEPLOYMENT_TARGET = '15.1';
+    build.SWIFT_VERSION = '5.0';
+    build.TARGETED_DEVICE_FAMILY = '"1,2"';
+    build.CODE_SIGN_STYLE = 'Automatic';
+    build.PRODUCT_BUNDLE_IDENTIFIER = `"${bundleId}"`;
+    // The App Store wants an extension's version to be its app's.
+    build.MARKETING_VERSION = config.version ?? '1.0.0';
+    build.CURRENT_PROJECT_VERSION = config.ios?.buildNumber ?? '1';
+    if (team) build.DEVELOPMENT_TEAM = team;
+    else delete build.DEVELOPMENT_TEAM;
+  }
+}
+
+/**
+ * iOS runs one notification service extension per notification: another one already in the app — a
+ * plugin's for another service — would race this one for each notification. Said, not undone.
+ */
+function warnOfOtherExtensions(project) {
+  const targets = project.pbxNativeTargetSection();
+  for (const key of Object.keys(targets)) {
+    const target = targets[key];
+    const name = typeof target === 'object' ? String(target.name ?? '').replace(/"/g, '') : '';
+    if (name && name !== EXTENSION && /ServiceExtension|NotificationService/i.test(name)) {
+      console.warn(`@harkstar/react-native: this app already has a notification service extension, "${name}". iOS runs only one per notification, so Harkstar's images may not show. Set "notificationServiceExtension": false to leave yours alone, or have yours subclass HarkstarNotificationService.`);
+    }
+  }
 }
 
 /** The extension's pod: the iOS library's extension class, from this package. */
@@ -194,7 +250,9 @@ function withExtensionPod(config) {
       const block = `
 # Added by the @harkstar/react-native config plugin: images in notifications.
 target '${EXTENSION}' do
+  # The app target's linkage, set as Expo's Podfile sets it: an extension and its app must agree.
   use_frameworks! :linkage => podfile_properties['ios.useFrameworks'].to_sym if podfile_properties['ios.useFrameworks']
+  use_frameworks! :linkage => ENV['USE_FRAMEWORKS'].to_sym if ENV['USE_FRAMEWORKS']
   pod 'HarkstarReactNativeNotificationService', :path => '${path.relative(ios, packageRoot)}'
 end
 `;
@@ -232,7 +290,16 @@ function withHarkstar(config, props) {
   const checked = check(props);
   config = withHarkstarIos(config, checked);
   config = withHarkstarAndroid(config, checked);
-  if (checked.notificationServiceExtension !== false) config = withNotificationServiceExtension(config);
+  if (checked.notificationServiceExtension !== false) {
+    config = withNotificationServiceExtension(config);
+  } else {
+    config = withXcodeProject(config, (config) => {
+      if (config.modResults.pbxTargetByName(EXTENSION)) {
+        console.warn(`@harkstar/react-native: "notificationServiceExtension" is false, but ${EXTENSION} is still in the iOS project from an earlier prebuild: run \`npx expo prebuild --clean\` to remove it.`);
+      }
+      return config;
+    });
+  }
   return config;
 }
 

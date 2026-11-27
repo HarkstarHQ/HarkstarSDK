@@ -66,10 +66,15 @@ them on some screens — a chat, a checkout:
 Harkstar.setShowForegroundNotifications(false);
 ```
 
-On iOS this holds whatever React Native Firebase's or `expo-notifications`' foreground settings say,
-for Harkstar's notifications; theirs still apply to everything else. On Android, React Native
-Firebase receives the message and the library shows it — so an app that also shows foreground
-messages itself, from `onMessage`, switches Harkstar's off to avoid showing them twice.
+The library acts only on Harkstar's notifications — the server marks each one — and leaves your
+app's own Firebase messages to your app: their display, their taps, their links. On iOS its answer
+holds for Harkstar's whatever React Native Firebase's or `expo-notifications`' foreground settings
+say; on Android, React Native Firebase receives the message and the library shows it. An app that
+shows foreground messages itself, from `onMessage`, skips the marked ones (`data.harkstar === '1'`)
+or they show twice.
+
+Event properties and traits are sent as JSON: `null` is sent as null, `12` as an integer, `12.5` as a
+decimal, on both platforms. A `Date` becomes its ISO string; what JSON cannot say is left out.
 
 **Notification permission.** Your app asks, when it chooses — React Native Firebase's
 `requestPermission`, or `PermissionsAndroid` on Android 13 and later. The library never asks.
@@ -97,6 +102,12 @@ Android, in `AndroidManifest.xml`'s `<application>`:
 
 (and `Endpoint`, `Debug`, `FlushAt`, … / `com.harkstar.sdk.ENDPOINT`, `DEBUG`, `FLUSH_AT`, … for the
 other settings.)
+
+**Start it from the settings, not from native code.** The library starts itself from Info.plist and
+AndroidManifest; an app does not call the native `Harkstar.initialize` too — a second start is
+ignored, and one without the settings would not route deeplinks to JavaScript. Nor does an Android
+app declare the native library's `HarkstarMessagingService` in its own manifest, as the Android guide
+shows for native apps: in React Native, React Native Firebase's service receives the messages.
 
 ## How it fits beside React Native Firebase
 

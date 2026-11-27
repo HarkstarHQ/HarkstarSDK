@@ -28,16 +28,19 @@ internal class HarkstarInitProvider : ContentProvider() {
             return false
         }
         Harkstar.setLibrary("harkstar-react-native", BuildConfig.HARKSTAR_REACT_NATIVE_VERSION)
+        // Firebase's messages here are not only Harkstar's: the library acts only on server-marked ones.
+        Harkstar.sharesFirebaseWithApp = true
         try {
             Harkstar.initialize(
                 context = context,
                 apiKey = apiKey,
-                endpoint = meta.get("$PREFIX.ENDPOINT")?.toString() ?: "https://ingest.harkstar.com",
+                endpoint = meta.get("$PREFIX.ENDPOINT")?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: "https://ingest.harkstar.com",
                 flushAt = meta.int("FLUSH_AT", 20),
                 flushInterval = meta.int("FLUSH_INTERVAL", 10),
                 maxQueueSize = meta.int("MAX_QUEUE_SIZE", 10_000),
                 requestTimeout = meta.int("REQUEST_TIMEOUT", 30),
-                debug = meta.get("$PREFIX.DEBUG")?.toString()?.toBoolean() ?: false,
+                debug = meta.bool("DEBUG"),
             )
         } catch (e: SecretKeyException) {
             Log.e(TAG, e.message ?: "a secret key cannot be used in an app")
@@ -55,9 +58,25 @@ internal class HarkstarInitProvider : ContentProvider() {
         null
     }
 
-    // Manifest metadata arrives as an Integer when it looks like one, a String otherwise.
-    private fun Bundle.int(name: String, fallback: Int): Int =
-        get("$PREFIX.$name")?.toString()?.toIntOrNull() ?: fallback
+    // Manifest metadata arrives typed as it looks — Integer, Float, Boolean, String. One that is not a
+    // whole number is said, not silently replaced.
+    @Suppress("DEPRECATION")
+    private fun Bundle.int(name: String, fallback: Int): Int {
+        val value = get("$PREFIX.$name") ?: return fallback
+        return value.toString().toIntOrNull() ?: fallback.also {
+            Log.w(TAG, "$PREFIX.$name is \"$value\", not a whole number: $fallback is used")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun Bundle.bool(name: String): Boolean {
+        val value = get("$PREFIX.$name") ?: return false
+        return when (value.toString().lowercase()) {
+            "true" -> true
+            "false" -> false
+            else -> false.also { Log.w(TAG, "$PREFIX.$name is \"$value\", not true or false: false is used") }
+        }
+    }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor? = null
     override fun getType(uri: Uri): String? = null

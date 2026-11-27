@@ -105,7 +105,7 @@ if [ "$only" != "--android" ]; then
     n=0
     while [ ! -f "$work/stop" ]; do
       n=$((n + 1))
-      printf '{"Simulator Target Bundle":"%s","aps":{"alert":{"title":"Harkstar test","body":"Push %s"},"sound":"default","mutable-content":1},"gcm.message_id":"%s%s","campaign_id":"cmp_sample","deeplink":"harkstarrn://promo?campaign_id=cmp_sample"}' \
+      printf '{"Simulator Target Bundle":"%s","aps":{"alert":{"title":"Harkstar test","body":"Push %s"},"sound":"default","mutable-content":1},"gcm.message_id":"%s%s","harkstar":"1","campaign_id":"cmp_sample","deeplink":"harkstarrn://promo?campaign_id=cmp_sample"}' \
         "$bundle" "$n" "$(date +%s)" "$n" > "$work/push.apns"
       xcrun simctl push "$device" "$bundle" "$work/push.apns" >/dev/null 2>&1 || true
       sleep 4

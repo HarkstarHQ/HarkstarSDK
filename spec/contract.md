@@ -294,6 +294,13 @@ map** — flat string keys and values, as FCM delivers it on Android and iOS ali
 |---|---|
 | `campaign_id` | The campaign's tag, `cmp_…`. Absent on one-off messages a server sent directly. |
 | `deeplink` | Where to take the user, if anywhere. It carries `campaign_id` as a query parameter too. |
+| `harkstar` | `"1"` on every message the server sends, campaigns and one-offs alike. |
+
+**Whose message it is.** A native library is an app's Firebase handling, and treats every Firebase
+notification as its own to count and show. A library that shares Firebase with the app's own
+messages — React Native's, beside React Native Firebase; Flutter's, beside `firebase_messaging` —
+acts only on messages marked `harkstar: "1"`: their display while the app is open, their taps and
+their deeplinks. The app's own notifications are left to the app.
 
 `handleNotificationOpened` takes that map, and the FCM message id — which is not in the map:
 Android's `RemoteMessage.getMessageId()` (or `google.message_id` in a launch intent's extras), iOS's

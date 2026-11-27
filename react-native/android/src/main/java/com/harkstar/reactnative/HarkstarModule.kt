@@ -2,22 +2,25 @@ package com.harkstar.reactnative
 
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
-import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
 import com.facebook.react.bridge.WritableArray
 import com.harkstar.sdk.Harkstar
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.util.concurrent.Executors
 
 /** The React Native module `Harkstar`: the Android library's calls, for JavaScript. */
 internal class HarkstarModule(context: ReactApplicationContext) : NativeHarkstarSpec(context) {
     override fun getName(): String = NAME
 
-    override fun track(event: String, properties: ReadableMap) = Harkstar.track(event, properties.values())
+    override fun track(event: String, propertiesJson: String) = Harkstar.track(event, parseObject(propertiesJson))
 
-    override fun screen(name: String, properties: ReadableMap) = Harkstar.screen(name, properties.values())
+    override fun screen(name: String, propertiesJson: String) = Harkstar.screen(name, parseObject(propertiesJson))
 
-    override fun identify(userId: String, traits: ReadableMap, userHash: String?) =
-        Harkstar.identify(userId, traits.values(), userHash)
+    override fun identify(userId: String, traitsJson: String, userHash: String?) =
+        Harkstar.identify(userId, parseObject(traitsJson), userHash)
 
     override fun reset() = Harkstar.reset()
 
@@ -38,16 +41,17 @@ internal class HarkstarModule(context: ReactApplicationContext) : NativeHarkstar
         val data = message.getMap("data")?.toHashMap().orEmpty()
             .mapNotNull { (key, value) -> (value as? String)?.let { key to it } }
             .toMap()
-        Harkstar.showNotification(
-            context = reactApplicationContext,
-            messageId = messageId,
-            title = message.string("title"),
-            body = message.string("body"),
-            data = data,
-            imageUrl = message.string("imageUrl"),
-            channelId = message.string("channelId"),
-            color = message.string("color"),
-        )
+        val title = message.string("title")
+        val body = message.string("body")
+        val imageUrl = message.string("imageUrl")
+        val channelId = message.string("channelId")
+        val color = message.string("color")
+        // Fetching the image takes up to five seconds: not on React Native's native-modules thread,
+        // which every module's calls share. The switch is read now, as the message arrives.
+        if (!Harkstar.showForegroundNotifications) return
+        notifications.execute {
+            Harkstar.showNotification(reactApplicationContext, messageId, title, body, data, imageUrl, channelId, color)
+        }
     }
 
     override fun takeDeeplinks(): WritableArray = Arguments.fromList(Deeplinks.take(this))
@@ -66,42 +70,38 @@ internal class HarkstarModule(context: ReactApplicationContext) : NativeHarkstar
 
     companion object {
         const val NAME = "Harkstar"
+
+        // One at a time, in the order they arrived: one thread for the whole app, not per module.
+        private val notifications = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "harkstar-notifications").apply { isDaemon = true }
+        }
     }
 }
 
 /**
- * JavaScript has one kind of number. A whole one is sent as an integer — `12` in JavaScript is what a
- * native app means by `12`, not `12.0` — so the same event has the same property types from every
- * platform; a fractional one stays a double.
+ * Properties and traits, from the JSON text JavaScript sends: a null stays null, 12 an integer and
+ * 12.5 a double — as written, so the same event has the same property types from every platform.
+ * Anything but a JSON object is no properties.
  */
-internal fun ReadableMap.values(): Map<String, Any?> {
+internal fun parseObject(json: String): Map<String, Any?> = try {
+    JSONObject(json).values()
+} catch (e: JSONException) {
+    emptyMap()
+}
+
+private fun JSONObject.values(): Map<String, Any?> {
     val result = LinkedHashMap<String, Any?>()
-    val keys = keySetIterator()
-    while (keys.hasNextKey()) {
-        val key = keys.nextKey()
-        result[key] = when (getType(key)) {
-            ReadableType.Null -> null
-            ReadableType.Boolean -> getBoolean(key)
-            ReadableType.Number -> number(getDouble(key))
-            ReadableType.String -> getString(key)
-            ReadableType.Map -> getMap(key)?.values()
-            ReadableType.Array -> getArray(key)?.values()
-        }
-    }
+    for (key in keys()) result[key] = value(opt(key))
     return result
 }
 
-internal fun ReadableArray.values(): List<Any?> = (0 until size()).map { index ->
-    when (getType(index)) {
-        ReadableType.Null -> null
-        ReadableType.Boolean -> getBoolean(index)
-        ReadableType.Number -> number(getDouble(index))
-        ReadableType.String -> getString(index)
-        ReadableType.Map -> getMap(index)?.values()
-        ReadableType.Array -> getArray(index)?.values()
-    }
-}
+private fun JSONArray.values(): List<Any?> = (0 until length()).map { value(opt(it)) }
 
-// Whole and within the range a double holds exactly (2^53): an integer.
-private fun number(value: Double): Any =
-    if (value % 1.0 == 0.0 && kotlin.math.abs(value) <= 9_007_199_254_740_992.0) value.toLong() else value
+private fun value(value: Any?): Any? = when (value) {
+    null, JSONObject.NULL -> null
+    is JSONObject -> value.values()
+    is JSONArray -> value.values()
+    // org.json reads a whole number as an Integer, or a Long when it is larger.
+    is Int -> value.toLong()
+    else -> value
+}

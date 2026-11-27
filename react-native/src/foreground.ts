@@ -23,12 +23,13 @@ export interface NotificationToShow {
 /**
  * On Android, a notification that arrives while the app is open reaches React Native Firebase's
  * messaging service, not the library's — Android delivers to one — and then JavaScript, through
- * `onMessage`. This says what the library should show for it: nothing for a data-only message, as
- * the library's own service shows none either.
+ * `onMessage`. This says what the library should show for it: only a message the server marked as
+ * Harkstar's (`harkstar: "1"`) — the app's own are the app's to show or not — and nothing for a
+ * data-only one, as the library's own service shows none either.
  */
 export function notificationToShow(message: ForegroundMessage): NotificationToShow | null {
   const notification = message.notification;
-  if (!notification || !message.messageId) return null;
+  if (!notification || !message.messageId || message.data?.harkstar !== '1') return null;
   const data: Record<string, string> = {};
   for (const [key, value] of Object.entries(message.data ?? {})) {
     // FCM's data map is strings on the wire; anything else came from elsewhere.
