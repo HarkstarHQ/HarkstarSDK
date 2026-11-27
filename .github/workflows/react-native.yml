@@ -3,10 +3,10 @@ name: React Native
 # The oldest React Native the package supports, on iOS: 0.83. React Native 0.82 cannot be built for
 # iOS beside React Native Firebase at all — its own NativePerformance fails to link as the dynamic
 # frameworks React Native Firebase needs, with or without this package (shown here 2026-11-27). The
-# floor is built on two Xcodes: 26.3, and the newest 26 — React Native's bundled fmt fails the clang
-# of 26.4 and later in some versions (fmtlib/fmt#4740), which the guide must say if it holds for the
-# floor. The newest versions are checked by scripts/check-react-native.sh, which needs a Simulator, an
-# emulator and Firebase files, and runs on a developer's Mac.
+# floor is built on two Xcodes, 26.3 and the newest 26: 0.82's bundled fmt failed the clang of 26.4
+# and later (fmtlib/fmt#4740); 0.83's does not (both green, 2026-11-28), and this keeps it so. The
+# newest versions are checked by scripts/check-react-native.sh, which needs a Simulator, an emulator
+# and Firebase files, and runs on a developer's Mac.
 on:
   push:
     branches: [main]
