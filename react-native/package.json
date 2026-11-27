@@ -1,0 +1,50 @@
+{
+  "name": "@harkstar/react-native",
+  "version": "0.1.0",
+  "description": "Harkstar for React Native: events, identity and push, over the Android and iOS libraries.",
+  "license": "MIT",
+  "homepage": "https://harkstar.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HarkstarHQ/HarkstarSDK.git",
+    "directory": "react-native"
+  },
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "react-native": "src/index.ts",
+  "source": "src/index.ts",
+  "files": [
+    "src",
+    "android/build.gradle",
+    "android/src",
+    "ios",
+    "plugin",
+    "app.plugin.js",
+    "*.podspec",
+    "!**/__tests__",
+    "!android/build"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "sync-native": "../scripts/sync-react-native.sh",
+    "prepack": "../scripts/sync-react-native.sh"
+  },
+  "peerDependencies": {
+    "@react-native-firebase/app": ">=26.0.0",
+    "@react-native-firebase/messaging": ">=26.0.0",
+    "react-native": ">=0.82.0"
+  },
+  "codegenConfig": {
+    "name": "HarkstarSpec",
+    "type": "modules",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "com.harkstar.reactnative"
+    },
+    "ios": {
+      "modulesProvider": {
+        "Harkstar": "HarkstarModule"
+      }
+    }
+  }
+}

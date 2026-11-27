@@ -132,6 +132,20 @@ the link stays the default.
 
 **Changing it:** making the handler required would remove the default; every app would write it.
 
+**In React Native and Flutter** (decided 2026-11-27, building the React Native library): the library
+never opens a link. The native layer holds every link, with no time limit, until the app's handler
+asks for it; from then on each goes straight to the handler. The handler is the only way a link
+reaches the app.
+
+**Why:** the tap that launched the app arrives before any JavaScript or Dart runs, so "unset" cannot
+be told apart from "not set yet". Opening it natively would race the router's own start — the link
+lost, or followed twice — and a time limit after which the library opens it anyway would misfire on a
+slow start. Held, the link that brought the person in reaches the router whenever it mounts.
+
+**Changing it:** offering "the library opens it" here would need a setting read at native start —
+the Expo config plugin's — and a proof that a link opened natively during launch reaches the
+framework's own link handling (`Linking.getInitialURL()`, say) on both platforms.
+
 ## Notifications while the app is open
 
 **Chosen:** shown by default, as in the background; the app can switch that off and on at any time.
@@ -140,3 +154,9 @@ the link stays the default.
 a person reading a chat or paying does not want a banner over it, and turning push handling off
 altogether to hide one would lose the opens. A switch the app flips around those screens is the
 smallest thing that covers it.
+
+**On iOS, in React Native** (found 2026-11-27): the notification delegates after the library's are
+React Native Firebase's and `expo-notifications'`, and both answer "show nothing" unless the app's
+JavaScript configures them — so "shown by default" would quietly not hold. There the library's own
+answer stands for Harkstar's notifications (the switch, as everywhere); those delegates still hear
+each one arrive. In a native app the app's own delegate decides, as before.

@@ -310,7 +310,10 @@ notification with a `campaign_id` is opened, the library:
 library hands it the link and does nothing more: the app routes it — which a React Native or Flutter
 app needs, since a link opened by the native layer bypasses its own navigator. Unset, the library
 opens the link itself, limited to the app — never in another app — and each library's guide says
-exactly how. Either way the link is **untrusted input**: the app checks it as it would any URL from
+exactly how. **In React Native and Flutter the library never opens a link:** every link goes to the
+app's handler, and one that arrives before the app has set it — the tap that launched the app comes
+before any JavaScript or Dart runs — is held until it does (see decisions). Either way the link is
+**untrusted input**: the app checks it as it would any URL from
 outside, since what a notification carries is whatever a campaign was given.
 
 A notification with no `campaign_id` sends nothing and changes no active campaign — though, like the app coming back, its open ends a session already over (§6).

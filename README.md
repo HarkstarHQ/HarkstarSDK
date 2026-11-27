@@ -5,10 +5,10 @@ notifications, and see what each campaign led to.
 
 | Platform | Directory | Status |
 |---|---|---|
-| Android (Kotlin) | [`kotlin/`](kotlin) | in development — passes every conformance scenario |
+| Android (Kotlin) | [`kotlin/`](kotlin) | built and reviewed — passes every conformance scenario; a real push proven |
 | Kotlin Multiplatform | [`kotlin/`](kotlin) — the same common code | not started |
-| iOS (Swift) | [`ios/`](ios) | not started |
-| React Native | [`react-native/`](react-native) | not started |
+| iOS (Swift) | [`ios/`](ios) | built and reviewed — passes every conformance scenario; a real push proven |
+| React Native | [`react-native/`](react-native) | built, over the Android and iOS libraries; checked on both platforms; review pending |
 | Flutter | [`flutter/`](flutter) | not started |
 
 Every library follows one [contract](spec/contract.md), and passes one set of
@@ -22,6 +22,8 @@ does. The choices the contract makes that the server does not force are in
 node conformance/runner/run.mjs        # the scenarios, against the reference client
 node conformance/server/server.mjs     # the fake server, for a library's own tests
 cd kotlin && ./gradlew :harkstar:jvmTest  # the scenarios, against the Android library's core
+scripts/check-ios.sh                   # the iOS library, and its sample on the Simulator
+scripts/check-react-native.sh          # the React Native library, its sample on both platforms
 ```
 
 Node 20 or later for the conformance tools; JDK 17 for the Kotlin library.
