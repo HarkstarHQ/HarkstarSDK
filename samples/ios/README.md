@@ -55,6 +55,10 @@ A real push needs Firebase to hold an APNs key, which only a paid Apple develope
 The Simulator receives real pushes on an Apple-silicon Mac; no iPhone is needed. The key need reach
 no further than the sample: Sandbox only, and topic-specific to its bundle id.
 
+To see a real push end to end, run the opt-in UI test `RealPushTests`, as its comment says: it signs
+in as alice and waits ten minutes for a notification titled "iOS real push", which you send to alice
+from Harkstar, then taps it.
+
 ## Launch arguments
 
 For the UI tests, and for trying the library beside an app's own code:
