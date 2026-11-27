@@ -1,0 +1,42 @@
+name: React Native
+
+# The oldest React Native the package supports, on iOS: React Native 0.82 does not build with Xcode
+# 27, so this runs on Xcode 26 — the newest 26 the macos-26 image has, found rather than named, as
+# the image's list changes. The newest versions are checked by scripts/check-react-native.sh, which
+# needs a Simulator, an emulator and Firebase files, and runs on a developer's Mac.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'react-native/**'
+      - 'ios/Sources/**'
+      - 'scripts/check-react-native-floor.sh'
+      - 'scripts/sync-react-native.sh'
+      - '.github/workflows/react-native.yml'
+  workflow_dispatch:
+    inputs:
+      react-native:
+        description: React Native version
+        default: '0.82.1'
+      react-native-firebase:
+        description: React Native Firebase version
+        default: '26.4.2'
+
+jobs:
+  floor-ios:
+    name: The oldest React Native, on iOS (Xcode 26)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "using $xcode"
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+      - name: A bare app, built, launched and heard
+        run: scripts/check-react-native-floor.sh "${{ inputs.react-native || '0.82.1' }}" "${{ inputs.react-native-firebase || '26.4.2' }}"
