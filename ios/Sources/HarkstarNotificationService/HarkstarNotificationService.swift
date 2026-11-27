@@ -40,8 +40,11 @@ open class HarkstarNotificationService: UNNotificationServiceExtension, @uncheck
             return
         }
         lock.lock()
+        // Afresh for each notification: iOS may hand one extension instance several.
         self.contentHandler = contentHandler
         self.content = content
+        self.task = nil
+        self.delivered = false
         lock.unlock()
 
         guard let url = Self.imageURL(content.userInfo) else {

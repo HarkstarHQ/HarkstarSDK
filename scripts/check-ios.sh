@@ -73,7 +73,8 @@ curl -s "localhost:$port/_control/requests" | node -e '
   // Every launch starts with an identify — in a SwiftUI app, whose scenes keep the app in the
   // background during didFinishLaunching, as much as in any other.
   if (starts.length < 7) { console.error("expected an identify at the start of every launch"); process.exit(1) }
-  if (opens.length < 5 || opens.some(e => e.context.campaign_id !== "cmp_sample")) { console.error("expected an open per tap, each with its campaign"); process.exit(1) }'
+  // Exactly one open per tap test: more would be a tap counted twice.
+  if (opens.length !== 5 || opens.some(e => e.context.campaign_id !== "cmp_sample")) { console.error("expected an open per tap, each with its campaign"); process.exit(1) }'
 violations=$(curl -s "localhost:$port/_control/violations")
 [ "$violations" = "[]" ] || { echo "contract violations: $violations"; exit 1; }
 echo "no contract violations"

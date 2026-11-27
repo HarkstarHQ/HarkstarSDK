@@ -39,6 +39,25 @@ package struct StorageUnavailable: Error, CustomStringConvertible {
     package var description: String { "the library's store is locked until the phone is unlocked: \(underlying)" }
 }
 
+/// A store whose "locked" answers are taken as ordinary failures — for when the system says the
+/// phone's files are not locked, so a file that cannot be read is unreadable for some other reason (a
+/// permission, say), and waiting for an unlock would wait for ever. The engine then starts afresh, as
+/// for a damaged store, and says so.
+package final class LocksAsFailures: Storage {
+    private let base: Storage
+    package init(_ base: Storage) { self.base = base }
+
+    private func plain<T>(_ body: () throws -> T) throws -> T {
+        do { return try body() } catch let error as StorageUnavailable { throw error.underlying }
+    }
+
+    package func loadState() throws -> String? { try plain { try base.loadState() } }
+    package func saveState(_ value: String) throws { try plain { try base.saveState(value) } }
+    package func readLog(_ line: (String) -> Void) throws { try plain { try base.readLog(line) } }
+    package func appendLog(_ text: String) throws { try plain { try base.appendLog(text) } }
+    package func replaceLog(_ text: String) throws { try plain { try base.replaceLog(text) } }
+}
+
 package protocol Storage: AnyObject {
     func loadState() throws -> String?
     /// Replaces the state — all of it, or none of it, whatever happens mid-write.

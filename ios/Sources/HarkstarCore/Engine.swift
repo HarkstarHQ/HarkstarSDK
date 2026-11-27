@@ -209,7 +209,8 @@ package final class Engine: @unchecked Sendable {
 
     private func endSessionIfAway() {
         guard let away = state.backgroundAt else { return }
-        if clock.nowMillis() - away >= Engine.sessionGapMs {
+        // Wrapping, as Kotlin's does: a time read back from a damaged store must not trap.
+        if clock.nowMillis() &- away >= Engine.sessionGapMs {
             state.sessionId = ids.uuid()
             state.campaignId = nil
         }
@@ -220,7 +221,7 @@ package final class Engine: @unchecked Sendable {
     /// here, coming to the foreground a moment later finds nothing to end (contract §6).
     private func rollSessionIfAway(_ at: Int64) {
         guard let away = state.backgroundAt else { return }
-        if at - away >= Engine.sessionGapMs {
+        if at &- away >= Engine.sessionGapMs {
             state.sessionId = ids.uuid()
             state.campaignId = nil
             state.backgroundAt = at
@@ -232,7 +233,7 @@ package final class Engine: @unchecked Sendable {
     /// session of its own; the next one starts when someone uses the app (contract §6).
     private func endCampaignIfAway(_ at: Int64) {
         guard let away = state.backgroundAt else { return }
-        if at - away >= Engine.sessionGapMs, state.campaignId != nil { state.campaignId = nil }
+        if at &- away >= Engine.sessionGapMs, state.campaignId != nil { state.campaignId = nil }
     }
 
     // — the public API: contract §3. Each returns whether to flush. —
@@ -501,7 +502,7 @@ package final class Engine: @unchecked Sendable {
                 if queue.isEmpty || state.optedOut || stopped || now < pausedUntil || now < retryAt { return nil }
                 lastFlushAt = now
                 // Too old to send usefully: see spec/decisions.md.
-                let stale = queue.items().filter { now - $0.at > Engine.maxAgeMs }
+                let stale = queue.items().filter { now &- $0.at > Engine.maxAgeMs }
                 if !stale.isEmpty { queue.remove(stale.map(\.event.messageId)) }
                 let next = nextBatch(queue.items())
                 persist()

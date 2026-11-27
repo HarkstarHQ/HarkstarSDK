@@ -288,6 +288,38 @@ final class ReviewFixTests: XCTestCase {
         XCTAssertEqual(try makeEngine(locked).userId, "alice")
     }
 
+    /// When the system says the phone's files are not locked, a store answering "locked" is broken
+    /// for another reason — a file's permissions, say — and the engine starts afresh rather than wait
+    /// for ever. A real file with no permissions gives the same error a locked one does.
+    func testAStoreLockedForAnotherReasonStartsAfresh() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("harkstar-\(UUID().uuidString)")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: directory.appendingPathComponent("state.json").path)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let first = try makeEngine(FileStorage(directory: directory))
+        _ = first.identify("alice")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: directory.appendingPathComponent("state.json").path)
+
+        XCTAssertThrowsError(try makeEngine(FileStorage(directory: directory))) { XCTAssertTrue($0 is StorageUnavailable, "\($0)") }
+        let log = KeptLog()
+        let afresh = try makeEngine(LocksAsFailures(FileStorage(directory: directory)), log: log)
+        XCTAssertNil(afresh.userId)
+        XCTAssertTrue(log.warnings.contains { $0.contains("starting afresh") }, "\(log.warnings)")
+    }
+
+    /// Times read back from a damaged store, at Int64's very edge, do not trap.
+    func testStoredTimesAtTheEdgeDoNotTrap() async throws {
+        let storage = CountingStorage(state: #"{"anonymousId":"a","sessionId":"s","campaignId":"c","backgroundAt":-9223372036854775808}"#)
+        storage.log = "\n" + #"{"add":{"at":-9223372036854775808,"event":{"type":"track","event":"old","message_id":"m1","timestamp":"2026-01-01T00:00:00.000Z","anonymous_id":"a","context":{"platform":"ios","library":{"name":"t","version":"0"},"session_id":"s"}}}}"#
+        let e = try makeEngine(storage, transport: SlowServer(delayMillis: 0))
+        _ = e.start()
+        _ = e.foreground()
+        _ = e.track("now")
+        _ = e.handleNotificationOpened(["campaign_id": "cmp"], messageId: "x")
+        await e.flush()
+    }
+
     func testDataProtectionErrorsReadAsLocked() {
         let posix = NSError(domain: NSPOSIXErrorDomain, code: Int(EPERM))
         XCTAssertTrue(FileStorage.locked(NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoPermissionError)))

@@ -66,16 +66,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     private var wrapper: WrappingDelegate?
 
-    // The app's own delegate, when it has one: it still hears every tap and decides what shows.
+    // The app's own delegate, when it has one: it still hears every notification and tap, and decides
+    // what shows — unless Harkstar's switch is off. It counts what it hears, for the UI tests.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        DispatchQueue.main.async { SampleModel.shared.appDelegateHeard() }
         completionHandler([.banner, .list])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
+        let id = response.notification.request.identifier
         let title = response.notification.request.content.title
-        DispatchQueue.main.async { SampleModel.shared.appDelegateSaw("app delegate saw \(title)") }
+        DispatchQueue.main.async { SampleModel.shared.appDelegateTapped(id, title) }
         completionHandler()
     }
 }
@@ -98,7 +101,8 @@ final class WrappingDelegate: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        DispatchQueue.main.async { SampleModel.shared.wrapperSaw() }
+        let id = response.notification.request.identifier
+        DispatchQueue.main.async { SampleModel.shared.wrapperTapped(id) }
         if let original, original.responds(to: #selector(userNotificationCenter(_:didReceive:withCompletionHandler:))) {
             original.userNotificationCenter?(center, didReceive: response, withCompletionHandler: completionHandler)
         } else {
@@ -112,12 +116,28 @@ final class SampleModel: ObservableObject {
     static let shared = SampleModel()
     @Published var lastLink = "no deeplink yet"
     @Published var delegateNote = "app delegate saw nothing"
+    @Published var heardNote = "app delegate heard 0"
     @Published var signedIn: String?
 
+    // How many times each delegate heard each tap: once each, or the chain is wrong.
+    private var appTaps: [String: Int] = [:]
+    private var wrapperTaps: [String: Int] = [:]
+    private var heard = 0
+
     func opened(_ text: String) { lastLink = text }
-    func appDelegateSaw(_ text: String) { delegateNote = text + (wrapperNote ? ", after the wrapper" : "") }
-    private var wrapperNote = false
-    func wrapperSaw() { wrapperNote = true }
+
+    func appDelegateHeard() {
+        heard += 1
+        heardNote = "app delegate heard \(heard)"
+    }
+
+    func appDelegateTapped(_ id: String, _ title: String) {
+        appTaps[id, default: 0] += 1
+        let wrapper = wrapperTaps[id].map { ", wrapper \($0)×" } ?? ""
+        delegateNote = "app delegate saw \(title) \(appTaps[id]!)×\(wrapper)"
+    }
+
+    func wrapperTapped(_ id: String) { wrapperTaps[id, default: 0] += 1 }
 }
 
 struct ContentView: View {
@@ -155,6 +175,7 @@ struct ContentView: View {
                         .accessibilityIdentifier("showForeground")
                     Text(model.lastLink).accessibilityIdentifier("lastLink")
                     Text(model.delegateNote).accessibilityIdentifier("delegateNote")
+                    Text(model.heardNote).accessibilityIdentifier("heardNote")
                 }
             }
             .navigationTitle("Harkstar \(Harkstar.version)")

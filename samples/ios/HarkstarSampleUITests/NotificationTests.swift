@@ -61,6 +61,16 @@ final class NotificationTests: XCTestCase {
         sleep(8)
     }
 
+    /// Switches back on and sees a banner: proof notifications were arriving all along, so the quiet
+    /// before it was the switch, not an empty sky.
+    private func switchBackOn(_ app: XCUIApplication) {
+        let toggle = app.switches["showForeground"]
+        let control = toggle.switches.firstMatch.exists ? toggle.switches.firstMatch : toggle
+        control.tap()
+        if toggle.value as? String != "1" { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
+        XCTAssertTrue(banner().waitForExistence(timeout: 15), "no notification arrived at all, so the quiet proved nothing")
+    }
+
     private func waitFor(_ element: XCUIElement, labelContaining text: String, timeout: TimeInterval = 15) {
         let predicate = NSPredicate(format: "label CONTAINS[c] %@", text)
         let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
@@ -80,7 +90,7 @@ final class NotificationTests: XCTestCase {
         let app = launch(["-ownDelegate"])
         XCTAssertTrue(banner().waitForExistence(timeout: 30), "no notification was shown with the app's own delegate")
         tapBanner()
-        waitFor(app.staticTexts["delegateNote"], labelContaining: "app delegate saw Harkstar test")
+        waitFor(app.staticTexts["delegateNote"], labelContaining: "app delegate saw Harkstar test 1×")
         waitFor(app.staticTexts["lastLink"], labelContaining: "opened harkstarsample://promo")
     }
 
@@ -89,15 +99,20 @@ final class NotificationTests: XCTestCase {
     func testADelegateWrappingHarkstarsKeepsTheAppsInTheChain() {
         let app = launch(["-delegateFirst", "-wrapper"])
         tapBanner()
-        waitFor(app.staticTexts["delegateNote"], labelContaining: "app delegate saw Harkstar test, after the wrapper")
+        // Each heard the tap exactly once: library → wrapper → library → the app's delegate.
+        waitFor(app.staticTexts["delegateNote"], labelContaining: "app delegate saw Harkstar test 1×, wrapper 1×")
         waitFor(app.staticTexts["lastLink"], labelContaining: "opened harkstarsample://promo")
     }
 
-    /// Switched off, nothing shows while open even when the app's own delegate would show it.
+    /// Switched off, nothing shows while open even when the app's own delegate would show it — though
+    /// the delegate still hears each notification arrive.
     func testZSwitchedOffBeatsTheAppsOwnDelegate() {
         let app = launch(["-ownDelegate"])
         switchOffForeground(app)
+        let heard = app.staticTexts["heardNote"].label
         XCTAssertFalse(banner().waitForExistence(timeout: 12), "the app's delegate showed a notification with the switch off")
+        XCTAssertNotEqual(app.staticTexts["heardNote"].label, heard, "the app's delegate stopped hearing notifications")
+        switchBackOn(app)
     }
 
     /// With `onDeeplink` set, the link goes to the app's router and the library opens nothing.
@@ -121,5 +136,6 @@ final class NotificationTests: XCTestCase {
         let app = launch()
         switchOffForeground(app)
         XCTAssertFalse(banner().waitForExistence(timeout: 12), "a notification was shown with showForegroundNotifications off")
+        switchBackOn(app)
     }
 }

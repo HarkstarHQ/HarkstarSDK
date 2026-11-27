@@ -66,7 +66,15 @@ package final class FileStorage: Storage {
         while true {
             // The throwing reads and writes: the older ones raise an Objective-C exception on a disk
             // error, which nothing in Swift can catch, and which would crash the app.
-            guard let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty else { break }
+            let read: Data?
+            do {
+                read = try handle.read(upToCount: 64 * 1024)
+            } catch {
+                // Locked partway through — an app whose files lock with the screen — is still locked,
+                // not damage: read as such, nothing is emptied.
+                throw Self.locked(error) ? StorageUnavailable(error) : error
+            }
+            guard let chunk = read, !chunk.isEmpty else { break }
             buffer.append(chunk)
             // Every whole line in the buffer, then what is left kept for the next chunk — moved once
             // per chunk, not once per line.
@@ -101,19 +109,21 @@ package final class FileStorage: Storage {
         try Data(value.utf8).write(to: file, options: .atomic)
     }
 
-    /// Creates the directory the first time it is needed, and excludes it from backups — checked once
-    /// a run, so an exclusion that failed once is tried again rather than left undone.
+    /// Creates the directory the first time it is needed, and excludes it from backups. The exclusion
+    /// is tried until it holds, but never stands in the way of saving: a store that is backed up is
+    /// better than no store at all.
     private func prepare() throws {
         if excluded { return }
         if !files.fileExists(atPath: directory.path) {
             try files.createDirectory(at: directory, withIntermediateDirectories: true)
         }
         var url = directory
-        if try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup != true {
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try url.setResourceValues(values)
+        if (try? url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup) == true {
+            excluded = true
+            return
         }
-        excluded = true
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        excluded = (try? url.setResourceValues(values)) != nil
     }
 }

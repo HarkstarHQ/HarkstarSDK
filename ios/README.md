@@ -103,11 +103,14 @@ Treat the `url` as untrusted input, as you would a link from a web page.
 The library does not take it from you: it stands in front of whatever delegate is there — yours, or
 `firebase_messaging`'s, or Expo's — and passes every call on to it. A delegate set after
 `initialize` is wrapped too: one set later in `didFinishLaunching` before the tap that launched the
-app arrives, one set later still within a few seconds, while the app is open. A delegate that itself
-wraps the library's, as `firebase_messaging` does, keeps the ones before it in the chain: every
-delegate hears each call once. Your delegate keeps working as before, and decides how notifications
-look while the app is open (unless `showForegroundNotifications` is off); the library also counts
-taps and opens their deeplinks (see Deeplinks).
+app arrives, one set later still within a few seconds while the app is open.
+
+Who hears a call: the newest delegate the library wrapped, and, if that one passes calls on to the
+one before it — as `firebase_messaging` does — each before it in turn, once each. A delegate that
+replaced yours without passing calls on is the only one that hears them, as it would be without the
+library; set yours again and it is first again. Your delegate decides how notifications look while
+the app is open (unless `showForegroundNotifications` is off — it still hears them arrive); the
+library also counts taps and opens their deeplinks (see Deeplinks).
 
 To keep the library out of the delegate altogether, start it with `autoNotifications: false`, and
 forward from yours:

@@ -51,8 +51,8 @@ public final class Harkstar: NSObject {
 
     /// Whether a notification arriving while the app is open is shown, as it would be in the
     /// background. On by default; switch it off and on at any time — off while a chat or a checkout is
-    /// on screen, say. One not shown is not opened, counted or shown later. An app whose own
-    /// notification delegate decides how notifications look in the foreground decides instead.
+    /// on screen, say. One not shown is not opened, counted or shown later. Off, it wins over the app's
+    /// own notification delegate, which still hears the notification arrive but cannot show it.
     @objc public static var showForegroundNotifications: Bool {
         get { runtime.showForeground }
         set { runtime.showForeground = newValue }
@@ -222,6 +222,9 @@ final class Runtime: @unchecked Sendable {
         set { locked { _log = newValue } }
     }
     private var delegateCheck: Timer?
+    private var autoNotifications = false
+    // On `queue`: what the engine was started with, to start it again once the store can be read.
+    private var startArguments: (config: Configuration, device: AppleDevice, log: AppleLog, inBackground: Bool)?
     // Touched on the main thread only.
     private var unlockObserver: NSObjectProtocol?
 
@@ -295,9 +298,8 @@ final class Runtime: @unchecked Sendable {
             // wrapped again before iOS hands over the tap that launched it; one set later — after a
             // sign-in, say — within a few seconds.
             DispatchQueue.main.async { MainActor.assumeIsolated { self.reinstall() } }
-            delegateCheck = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [unowned self] _ in
-                MainActor.assumeIsolated { if UIApplication.shared.applicationState == .active { self.reinstall() } }
-            }
+            self.autoNotifications = true
+            startDelegateCheck()
         }
         // No prompt: registering for remote notifications needs no permission, and gives Firebase the
         // APNs token it turns into an FCM token. Whether anything is shown is the person's choice, asked
@@ -306,15 +308,20 @@ final class Runtime: @unchecked Sendable {
         DispatchQueue.main.async { MainActor.assumeIsolated { self.fetchToken() } }
     }
 
-    private func startEngine(_ config: Configuration, _ device: AppleDevice, _ log: AppleLog, inBackground: Bool) {
+    /// On `queue`. `locksAreFailures`: the system says the phone's files are not locked, so a store
+    /// that answers "locked" is unreadable for another reason, and is treated as damaged.
+    private func startEngine(_ config: Configuration, _ device: AppleDevice, _ log: AppleLog, inBackground: Bool,
+                             locksAreFailures: Bool = false) {
         if engine != nil { return }
+        startArguments = (config, device, log, inBackground)
+        let store = FileStorage(directory: FileStorage.defaultDirectory())
         do {
             let engine = try Engine(
                 config: config,
                 device: device,
                 library: LibraryInfo(name: "harkstar-ios", version: Harkstar.version),
                 transport: URLSessionTransport(),
-                storage: FileStorage(directory: FileStorage.defaultDirectory()),
+                storage: locksAreFailures ? LocksAsFailures(store) : store,
                 clock: SystemClock(),
                 ids: RandomIds(),
                 random: SystemRandomness(),
@@ -328,29 +335,66 @@ final class Runtime: @unchecked Sendable {
             for call in pending { flushIf(call(engine), engine) }
             startTicker(engine)
         } catch is StorageUnavailable {
-            // Launched before the phone was first unlocked after a restart: the library's files are
-            // locked, not damaged. Calls wait, and the start comes when the phone is unlocked — rather
-            // than starting afresh, which would replace the person and the queue once it could save.
-            log.debug("waiting for the phone to be unlocked to read the library's store")
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.waitForUnlock(config, device, log, inBackground: inBackground) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.storeLocked() } }
         } catch {
             log.warn("could not start: \(error)")
         }
     }
 
-    /// Starts the engine once the phone is unlocked, once.
+    /// The store answered "locked". Asked of the system whether the phone's files really are: if they
+    /// are — a launch before the first unlock after a restart — the start waits for the unlock, calls
+    /// queued in memory meanwhile, rather than starting afresh and later saving over the person and the
+    /// queue. If they are not, the file is unreadable for some other reason, and waiting would wait for
+    /// ever: the library starts afresh, as for a damaged store, and says so.
     @MainActor
-    private func waitForUnlock(_ config: Configuration, _ device: AppleDevice, _ log: AppleLog, inBackground: Bool) {
-        guard unlockObserver == nil else { return }
-        unlockObserver = NotificationCenter.default.addObserver(
-            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: nil
-        ) { [self] _ in
-            MainActor.assumeIsolated {
-                if let observer = self.unlockObserver { NotificationCenter.default.removeObserver(observer) }
-                self.unlockObserver = nil
-            }
-            self.queue.async { self.startEngine(config, device, log, inBackground: inBackground) }
+    private func storeLocked() {
+        if UIApplication.shared.isProtectedDataAvailable {
+            log.warn("the library's store cannot be read though the phone is unlocked; starting afresh")
+            queue.async { if let a = self.startArguments { self.startEngine(a.config, a.device, a.log, inBackground: a.inBackground, locksAreFailures: true) } }
+            return
         }
+        log.warn("the library's store is locked until the phone is unlocked; calls are kept until then")
+        if unlockObserver == nil {
+            unlockObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: nil
+            ) { [unowned self] _ in
+                MainActor.assumeIsolated { self.unlocked() }
+            }
+        }
+        // Unlocked between the store answering and the notice being watched for: not waited for.
+        if UIApplication.shared.isProtectedDataAvailable { unlocked() }
+    }
+
+    /// Tries the start again, once the phone is unlocked — and on every return to the app meanwhile, in
+    /// case the unlock notice never reached a suspended app.
+    @MainActor
+    private func unlocked() {
+        if let observer = unlockObserver {
+            NotificationCenter.default.removeObserver(observer)
+            unlockObserver = nil
+        }
+        retryStart()
+    }
+
+    /// Starts the engine, if it is waiting to.
+    private func retryStart() {
+        queue.async {
+            guard self.engine == nil, let a = self.startArguments else { return }
+            self.startEngine(a.config, a.device, a.log, inBackground: a.inBackground)
+        }
+    }
+
+    /// While the app is open, puts the notification delegate back in front every few seconds, should
+    /// the app have set another — after a sign-in, say. Stopped in the background.
+    @MainActor
+    private func startDelegateCheck() {
+        guard autoNotifications, delegateCheck == nil else { return }
+        let timer = Timer(timeInterval: 3, repeats: true) { [unowned self] _ in
+            MainActor.assumeIsolated { self.reinstall() }
+        }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        delegateCheck = timer
     }
 
     /// The engine's clock: every second, while the app runs, it says whether something is due.
@@ -392,6 +436,8 @@ final class Runtime: @unchecked Sendable {
 
     @MainActor
     private func wentToBackground() {
+        delegateCheck?.invalidate()
+        delegateCheck = nil
         // Inside a background task, so the flush has the time to finish (contract §5).
         let task = BackgroundTask()
         queue.async {
@@ -412,7 +458,11 @@ final class Runtime: @unchecked Sendable {
         // The start, if it has not happened: in an app with scenes — every SwiftUI app — the app is in
         // the background while didFinishLaunching runs, so its first start waits for this.
         queue.async { self.run { $0.foreground() } }
+        // A start still waiting on a locked store is tried again: the unlock notice may have come while
+        // the app was suspended, or not at all.
+        retryStart()
         reinstall()
+        startDelegateCheck()
         // Firebase may have had no token at start, and the refresh notice may have come before this.
         fetchToken()
     }
