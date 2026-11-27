@@ -110,10 +110,14 @@ final class NotificationProxy: NSObject, UNUserNotificationCenterDelegate {
             let (key, new) = begin(notification.value, center: center.value)
             // Switched off, a Harkstar notification is not shown — whatever another delegate would say:
             // the switch is the app's own. But every delegate still hears it, as a message arriving.
-            let hidden = !Harkstar.runtime.showForeground && NotificationTap.parse(notification.value.request.content.userInfo) != nil
+            let harkstar = NotificationTap.parse(notification.value.request.content.userInfo) != nil
+            let hidden = !Harkstar.runtime.showForeground && harkstar
+            // In a bridge whose framework's delegates answer for notifications that are not theirs
+            // (`decidesForegroundPresentation`), the library's own answer stands for its notifications.
+            let own = harkstar && Harkstar.runtime.decidesForeground ? Harkstar.presentationOptions(for: notification.value) : nil
             let finishing: @Sendable (UNNotificationPresentationOptions) -> Void = { [weak self] options in
                 if new { DispatchQueue.main.async { MainActor.assumeIsolated { self?.finish(key) } } }
-                done.value(hidden ? [] : options)
+                done.value(own ?? (hidden ? [] : options))
             }
             // The app's delegates decide how their notifications look, if they say.
             let selector = #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:))

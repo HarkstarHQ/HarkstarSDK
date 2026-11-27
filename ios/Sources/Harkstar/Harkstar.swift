@@ -1,6 +1,11 @@
 #if os(iOS)
+// HARKSTAR_NO_FIREBASE: built without Firebase, for a bridge whose framework brings Firebase its own
+// way — React Native, whose React Native Firebase cannot share it — and hands the token over through
+// setPushToken. Everything else is the same library.
+#if !HARKSTAR_NO_FIREBASE
 import FirebaseCore
 import FirebaseMessaging
+#endif
 import Foundation
 import UIKit
 import UserNotifications
@@ -56,6 +61,25 @@ public final class Harkstar: NSObject {
     @objc public static var showForegroundNotifications: Bool {
         get { runtime.showForeground }
         set { runtime.showForeground = newValue }
+    }
+
+    /// For a library built on this one, whose framework puts notification delegates of its own after
+    /// the library's — React Native's, where React Native Firebase's and `expo-notifications`' answer
+    /// "show nothing" unless the app's JavaScript says otherwise. On, a Harkstar notification arriving
+    /// while the app is open is shown as `showForegroundNotifications` says, whatever those delegates
+    /// answer; they still hear it arrive. Off — the default, and what a native app wants — the app's
+    /// own delegate decides. Not for apps.
+    @objc public static var decidesForegroundPresentation: Bool {
+        get { runtime.decidesForeground }
+        set { runtime.decidesForeground = newValue }
+    }
+
+    /// For a library built on this one — React Native's, Flutter's: the name and version its events
+    /// report as `context.library` (contract §5), in place of `harkstar-ios`. Called before
+    /// `initialize`; not for apps.
+    @objc(setLibraryName:version:)
+    public static func setLibrary(name: String, version: String) {
+        runtime.library = LibraryInfo(name: name, version: version)
     }
 
     /// Starts the library. Call once, in `application(_:didFinishLaunchingWithOptions:)`, after
@@ -208,6 +232,8 @@ final class Runtime: @unchecked Sendable {
     private let lock = NSLock()
     private var _onDeeplink: (@MainActor @Sendable (URL) -> Void)?
     private var _showForeground = true
+    private var _decidesForeground = false
+    private var _library = LibraryInfo(name: "harkstar-ios", version: Harkstar.version)
     private var started = false
 
     // On `queue`.
@@ -241,6 +267,17 @@ final class Runtime: @unchecked Sendable {
     var showForeground: Bool {
         get { locked { _showForeground } }
         set { locked { _showForeground = newValue } }
+    }
+
+    var decidesForeground: Bool {
+        get { locked { _decidesForeground } }
+        set { locked { _decidesForeground = newValue } }
+    }
+
+    /// What events report as `context.library`: this library, or one built on it.
+    var library: LibraryInfo {
+        get { locked { _library } }
+        set { locked { _library = newValue } }
     }
 
     private func locked<T>(_ body: () -> T) -> T {
@@ -319,7 +356,7 @@ final class Runtime: @unchecked Sendable {
             let engine = try Engine(
                 config: config,
                 device: device,
-                library: LibraryInfo(name: "harkstar-ios", version: Harkstar.version),
+                library: library,
                 transport: URLSessionTransport(),
                 storage: locksAreFailures ? LocksAsFailures(store) : store,
                 clock: SystemClock(),
@@ -480,6 +517,7 @@ final class Runtime: @unchecked Sendable {
 
     @MainActor
     private func fetchToken() {
+        #if !HARKSTAR_NO_FIREBASE
         // Messaging cannot be touched before Firebase is configured: it would raise an exception.
         guard FirebaseApp.app() != nil else {
             log.warn("Firebase is not set up in this app, so it cannot receive Harkstar's notifications. " +
@@ -505,6 +543,7 @@ final class Runtime: @unchecked Sendable {
             // An error is usually no APNs token yet; Firebase posts the refresh notice when it has one.
             if let token, !token.isEmpty { Harkstar.setPushToken(token) }
         }
+        #endif
     }
 
     // — notification taps —

@@ -104,10 +104,21 @@ to one service only, and your manifest's wins. Either:
   override fun onNewToken(token: String) = Harkstar.setPushToken(token)
   ```
 
-  Notifications arriving while the app is open are then yours to show. For their taps to count, the
-  tap must open your app with the message's data and `google.message_id` as string extras — the
-  library notices those as it does for Firebase's own notifications — or call
-  `Harkstar.handleNotificationOpened(message.data, message.messageId)` when it is tapped.
+  Notifications arriving while the app is open are then yours to show — or the library's, as its
+  own service would have shown them, image and tap included:
+
+  ```kotlin
+  override fun onMessageReceived(message: RemoteMessage) {
+      val notification = message.notification ?: return
+      Harkstar.showNotification(this, message.messageId ?: return, notification.title, notification.body,
+          message.data, notification.imageUrl?.toString(), notification.channelId, notification.color)
+  }
+  ```
+
+  For taps on notifications you show yourself to count, the tap must open your app with the message's
+  data and `google.message_id` as string extras — the library notices those as it does for
+  Firebase's own notifications — or call `Harkstar.handleNotificationOpened(message.data,
+  message.messageId)` when it is tapped.
 
 **Launch modes.** Taps are noticed when an activity is created or resumed, and when a `singleTop` or
 `singleTask` activity is handed the tap in `onNewIntent` — for a `ComponentActivity` (every

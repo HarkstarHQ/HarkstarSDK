@@ -27,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.concurrent.thread
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
@@ -112,6 +113,19 @@ public object Harkstar {
     @Volatile
     public var showForegroundNotifications: Boolean = true
 
+    @Volatile
+    private var library: Pair<String, String> = "harkstar-android" to VERSION
+
+    /**
+     * For a library built on this one — React Native's, Flutter's: the name and version its events
+     * report as `context.library` (contract §5), in place of `harkstar-android`. Called before
+     * [initialize]; not for apps.
+     */
+    @JvmStatic
+    public fun setLibrary(name: String, version: String) {
+        library = name to version
+    }
+
     /**
      * Starts the library. Call once, in `Application.onCreate`. Times are in seconds.
      *
@@ -153,7 +167,7 @@ public object Harkstar {
                 Engine(
                     config = config,
                     device = AndroidDevice(app),
-                    library = "harkstar-android" to VERSION,
+                    library = library,
                     transport = UrlConnectionTransport(),
                     // Under noBackupFilesDir: excluded from Auto Backup and device-to-device transfer,
                     // so a restored phone does not share this one's identity (contract §10).
@@ -248,6 +262,50 @@ public object Harkstar {
         val snapshot = data.toMap()
         submit { at -> handleNotificationOpened(snapshot, messageId, at) }
         return snapshot["deeplink"]
+    }
+
+    /**
+     * Shows a notification that arrived while the app is open, as the library's own messaging service
+     * does — for code whose own `FirebaseMessagingService` receives Firebase's messages instead: an
+     * app's, or a bridge's, such as the React Native library, where React Native Firebase's service
+     * receives them. Its image is fetched within the library's limits; its tap is counted, and its
+     * deeplink opened or handed to [onDeeplink]. Does nothing while [showForegroundNotifications] is
+     * off, as a notification not shown then is never shown. Called on the main thread, it shows the
+     * notification from a thread of its own, since fetching the image can take seconds.
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun showNotification(
+        context: Context,
+        messageId: String,
+        title: String?,
+        body: String?,
+        data: Map<String, String>,
+        imageUrl: String? = null,
+        channelId: String? = null,
+        color: String? = null,
+    ) {
+        if (!showForegroundNotifications) return
+        val app = context.applicationContext
+        val snapshot = data.toMap()
+        val show = {
+            try {
+                Notifications.show(
+                    context = app,
+                    title = title,
+                    body = body,
+                    channelId = channelId,
+                    color = color,
+                    image = imageUrl,
+                    data = snapshot,
+                    messageId = messageId,
+                )
+            } catch (e: Exception) {
+                warn("could not show a notification: $e")
+            }
+        }
+        // Fetching the image takes up to five seconds: never on the main thread.
+        if (Looper.myLooper() == Looper.getMainLooper()) thread(name = "harkstar-notification") { show() } else show()
     }
 
     /** Sends what is queued now. */

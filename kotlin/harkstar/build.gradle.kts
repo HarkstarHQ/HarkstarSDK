@@ -2,6 +2,9 @@
 // commonMain; each platform supplies its network, disk, clock and device (ADR-0028 in the server's
 // repository). The `jvm` target exists to run the conformance scenarios on any machine.
 plugins {
+    // Published to Maven Central at release (Phase 17g); until then `publishToMavenLocal`, for the
+    // React Native module, which depends on it.
+    `maven-publish`
     id("com.android.kotlin.multiplatform.library")
     kotlin("multiplatform")
     kotlin("plugin.serialization")
