@@ -163,10 +163,14 @@ function withExtensionTarget(config) {
   return withXcodeProject(config, (config) => {
     const project = config.modResults;
     const bundleId = `${config.ios?.bundleIdentifier}.${EXTENSION}`;
-    warnOfOtherExtensions(project);
-    if (project.pbxTargetByName(EXTENSION)) {
+    warnOfOtherExtensions(project, config.modRequest.platformProjectRoot);
+    const existing = project.pbxTargetByName(EXTENSION);
+    if (existing) {
       // Made on an earlier prebuild: its settings follow the app's as they are now.
       applyExtensionSettings(project, config, bundleId);
+      const team = config.ios?.appleTeamId;
+      const uuid = project.findTargetKey(EXTENSION);
+      if (team && uuid) project.addTargetAttribute('DevelopmentTeam', team, { uuid });
       return config;
     }
 
@@ -222,17 +226,37 @@ function applyExtensionSettings(project, config, bundleId) {
 
 /**
  * iOS runs one notification service extension per notification: another one already in the app — a
- * plugin's for another service — would race this one for each notification. Said, not undone.
+ * plugin's for another service — would race this one for each notification. Found by what it is — an
+ * app extension whose Info.plist names the notification service point — not by its name. Said, not
+ * undone.
  */
-function warnOfOtherExtensions(project) {
+function warnOfOtherExtensions(project, iosRoot) {
   const targets = project.pbxNativeTargetSection();
   for (const key of Object.keys(targets)) {
     const target = targets[key];
-    const name = typeof target === 'object' ? String(target.name ?? '').replace(/"/g, '') : '';
-    if (name && name !== EXTENSION && /ServiceExtension|NotificationService/i.test(name)) {
+    if (typeof target !== 'object' || !String(target.productType ?? '').includes('app-extension')) continue;
+    const name = String(target.name ?? '').replace(/"/g, '');
+    if (name === EXTENSION) continue;
+    const plist = extensionInfoPlist(project, target, iosRoot);
+    if (plist && plist.includes('com.apple.usernotifications.service')) {
       console.warn(`@harkstar/react-native: this app already has a notification service extension, "${name}". iOS runs only one per notification, so Harkstar's images may not show. Set "notificationServiceExtension": false to leave yours alone, or have yours subclass HarkstarNotificationService.`);
     }
   }
+}
+
+function extensionInfoPlist(project, target, iosRoot) {
+  const list = project.pbxXCConfigurationList()[target.buildConfigurationList];
+  const settings = project.pbxXCBuildConfigurationSection();
+  for (const config of list?.buildConfigurations ?? []) {
+    const file = settings[config.value]?.buildSettings?.INFOPLIST_FILE;
+    if (!file) continue;
+    try {
+      return fs.readFileSync(path.join(iosRoot, String(file).replace(/"/g, '')), 'utf8');
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 /** The extension's pod: the iOS library's extension class, from this package. */
@@ -242,8 +266,11 @@ function withExtensionPod(config) {
     (config) => {
       const ios = config.modRequest.platformProjectRoot;
       const podfile = path.join(ios, 'Podfile');
-      const contents = fs.readFileSync(podfile, 'utf8');
-      if (contents.includes(`target '${EXTENSION}'`)) return config;
+      // Written whole each time: an earlier prebuild's block, from an earlier version of this plugin, is
+      // replaced rather than kept.
+      const contents = fs
+        .readFileSync(podfile, 'utf8')
+        .replace(new RegExp(`\\n# Added by the @harkstar/react-native config plugin[^\\n]*\\ntarget '${EXTENSION}' do[\\s\\S]*?\\nend\\n`), '\n');
       const packageRoot = path.dirname(
         require.resolve('@harkstar/react-native/package.json', { paths: [config.modRequest.projectRoot] }),
       );

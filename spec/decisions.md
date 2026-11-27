@@ -146,6 +146,21 @@ slow start. Held, the link that brought the person in reaches the router wheneve
 the Expo config plugin's — and a proof that a link opened natively during launch reaches the
 framework's own link handling (`Linking.getInitialURL()`, say) on both platforms.
 
+## Which notifications are Harkstar's
+
+**Chosen** (2026-11-27): the server marks every message it sends, `harkstar: "1"` in its data. A
+library that shares Firebase with the app's own messages — React Native's, Flutter's — acts only on
+marked ones: their display while the app is open, their taps, their deeplinks. A native library,
+which is the app's Firebase handling, acts on every Firebase notification, as before.
+
+**Why:** in React Native, React Native Firebase stays the app's channel for its own messages, and
+the library sees them all. Without a mark it would show the app's own notifications while the app is
+open — twice, for an app that shows its own — and route their links. `campaign_id` cannot be the
+mark: one-off sends carry none.
+
+**Changing it:** a message from a server before the mark is the app's, to such a library: it is not
+shown while the app is open, counted or routed. Removing the mark would need another way to tell.
+
 ## Notifications while the app is open
 
 **Chosen:** shown by default, as in the background; the app can switch that off and on at any time.

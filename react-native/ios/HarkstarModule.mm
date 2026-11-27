@@ -46,8 +46,13 @@ __attribute__((constructor)) static void HarkstarObserveLaunch(void)
 static NSDictionary *HarkstarJSON(NSString *json)
 {
   NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
-  id parsed = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-  return [parsed isKindOfClass:NSDictionary.class] ? parsed : @{};
+  NSError *error = nil;
+  id parsed = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&error] : nil;
+  if (![parsed isKindOfClass:NSDictionary.class]) {
+    NSLog(@"[Harkstar] properties could not be read, and were left out: %@", error.localizedDescription ?: @"not a JSON object");
+    return @{};
+  }
+  return parsed;
 }
 
 @implementation HarkstarModule
@@ -57,6 +62,11 @@ RCT_EXPORT_MODULE(Harkstar)
 /// The settings are the `Harkstar` dictionary in Info.plist, which the Expo config plugin writes.
 + (void)start
 {
+  // Firebase's messages here are not only Harkstar's: the library acts only on the server-marked ones,
+  // and for those its own answer on showing them while the app is open stands — React Native
+  // Firebase's and expo-notifications' delegates show nothing unless JavaScript says so. Set first,
+  // so it holds however the library ends up started.
+  Harkstar.sharesFirebaseWithApp = YES;
   NSDictionary *settings = [NSBundle.mainBundle objectForInfoDictionaryKey:@"Harkstar"];
   NSString *apiKey = [settings isKindOfClass:NSDictionary.class] ? settings[@"APIKey"] : nil;
   if (![apiKey isKindOfClass:NSString.class] || apiKey.length == 0) {
@@ -67,10 +77,6 @@ RCT_EXPORT_MODULE(Harkstar)
   NSString *endpoint = [settings[@"Endpoint"] isKindOfClass:NSString.class] ? settings[@"Endpoint"]
                                                                             : @"https://ingest.harkstar.com";
   [Harkstar setLibraryName:@"harkstar-react-native" version:HARKSTAR_REACT_NATIVE_VERSION];
-  // Firebase's messages here are not only Harkstar's: the library acts only on the server-marked ones,
-  // and for those its own answer on showing them while the app is open stands — React Native
-  // Firebase's and expo-notifications' delegates show nothing unless JavaScript says so.
-  Harkstar.sharesFirebaseWithApp = YES;
   [Harkstar initializeWithApiKey:apiKey
                         endpoint:endpoint
                          flushAt:[self integer:settings[@"FlushAt"] or:20]
@@ -92,19 +98,22 @@ RCT_EXPORT_MODULE(Harkstar)
 
 + (void)receive:(NSString *)url
 {
-  HarkstarModule *module = nil;
+  // Emitted under the lock, so a reload's invalidate — which takes it to let the module go — cannot
+  // tear the module down between choosing it and emitting through it. Emitting only queues the event
+  // for JavaScript; it does not wait for it.
   @synchronized(held) {
-    module = listening ? live : nil;
-    if (module == nil) {
-      [held addObject:url];
-      if (!warnedHeld) {
-        warnedHeld = YES;
-        NSLog(@"[Harkstar] a notification's deeplink is held for JavaScript: import @harkstar/react-native "
-              @"and add Harkstar.onDeeplink(...) to route it.");
-      }
+    HarkstarModule *module = listening ? live : nil;
+    if (module != nil) {
+      [module emitOnDeeplink:url];
+      return;
+    }
+    [held addObject:url];
+    if (!warnedHeld) {
+      warnedHeld = YES;
+      NSLog(@"[Harkstar] a notification's deeplink is held for JavaScript: import @harkstar/react-native "
+            @"and add Harkstar.onDeeplink(...) to route it.");
     }
   }
-  [module emitOnDeeplink:url];
 }
 
 - (NSArray<NSString *> *)takeDeeplinks

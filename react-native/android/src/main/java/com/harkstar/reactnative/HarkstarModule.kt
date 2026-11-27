@@ -47,7 +47,9 @@ internal class HarkstarModule(context: ReactApplicationContext) : NativeHarkstar
         val channelId = message.string("channelId")
         val color = message.string("color")
         // Fetching the image takes up to five seconds: not on React Native's native-modules thread,
-        // which every module's calls share. The switch is read now, as the message arrives.
+        // which every module's calls share. The switch is read as the message arrives, and again as it
+        // is shown: switched off in between — a chat opened while an earlier image loaded — it is not
+        // shown, as the switch says.
         if (!Harkstar.showForegroundNotifications) return
         notifications.execute {
             Harkstar.showNotification(reactApplicationContext, messageId, title, body, data, imageUrl, channelId, color)
@@ -86,6 +88,7 @@ internal class HarkstarModule(context: ReactApplicationContext) : NativeHarkstar
 internal fun parseObject(json: String): Map<String, Any?> = try {
     JSONObject(json).values()
 } catch (e: JSONException) {
+    android.util.Log.w("Harkstar", "properties could not be read, and were left out: ${e.message}")
     emptyMap()
 }
 

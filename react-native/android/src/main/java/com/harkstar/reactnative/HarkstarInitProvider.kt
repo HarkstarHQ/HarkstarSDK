@@ -20,6 +20,9 @@ import com.harkstar.sdk.SecretKeyException
 internal class HarkstarInitProvider : ContentProvider() {
     override fun onCreate(): Boolean {
         val context = context ?: return false
+        // Firebase's messages here are not only Harkstar's: the library acts only on server-marked
+        // ones. Set first, so it holds however the library ends up started.
+        Harkstar.sharesFirebaseWithApp = true
         val meta = metadata(context)
         val apiKey = meta?.get("$PREFIX.API_KEY")?.toString()?.trim()
         if (apiKey.isNullOrEmpty()) {
@@ -28,8 +31,6 @@ internal class HarkstarInitProvider : ContentProvider() {
             return false
         }
         Harkstar.setLibrary("harkstar-react-native", BuildConfig.HARKSTAR_REACT_NATIVE_VERSION)
-        // Firebase's messages here are not only Harkstar's: the library acts only on server-marked ones.
-        Harkstar.sharesFirebaseWithApp = true
         try {
             Harkstar.initialize(
                 context = context,

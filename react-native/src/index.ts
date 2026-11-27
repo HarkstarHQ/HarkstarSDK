@@ -6,25 +6,16 @@ import {
 } from '@react-native-firebase/messaging';
 import { AppState, Platform } from 'react-native';
 import { type DeeplinkHandler, Deeplinks } from './deeplinks';
+import { type Properties, propertiesJson as json } from './json';
 import Native from './NativeHarkstar';
 import { showAsForegroundMessage } from './showForeground';
 
 export type { DeeplinkHandler } from './deeplinks';
 
-/** Event properties and traits: what JSON can say. */
-export type Properties = Record<string, unknown>;
+export type { Properties } from './json';
 
 const deeplinks = new Deeplinks();
 
-/** Properties as JSON text for the native side; what JSON cannot say is left out, with a warning. */
-function json(values: Properties): string {
-  try {
-    return JSON.stringify(values ?? {}) ?? '{}';
-  } catch (error) {
-    console.warn(`[Harkstar] properties that are not JSON were left out: ${String(error)}`);
-    return '{}';
-  }
-}
 
 /**
  * Harkstar for React Native: a bridge over the Android and iOS libraries, which do the work — the
