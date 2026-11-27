@@ -1,6 +1,8 @@
 // The Expo config plugin: writes Harkstar's settings where the native libraries read them as the app
 // starts — Info.plist's `Harkstar` dictionary and AndroidManifest's `com.harkstar.sdk.*` metadata — so
-// the library starts before JavaScript, with no native code in the app.
+// the library starts before JavaScript, with no native code in the app. On Android it also adds one
+// line to MainActivity's onNewIntent, which React Native's activity otherwise keeps to itself: the
+// tap on a notification that brings the app back arrives there.
 //
 //   "plugins": [["@harkstar/react-native", { "apiKey": "pk_live_…" }]]
 //
@@ -26,8 +28,10 @@ const {
   withDangerousMod,
   withEntitlementsPlist,
   withInfoPlist,
+  withMainActivity,
   withXcodeProject,
 } = expoConfigPlugins();
+const { forwardNewIntents } = require('./mainActivity');
 
 // The extension's target, folder and Podfile target: one name — not the pod's module's,
 // HarkstarNotificationService, which the target's own module would then shadow in its import.
@@ -100,6 +104,10 @@ function withHarkstarIos(config, props) {
 }
 
 function withHarkstarAndroid(config, props) {
+  config = withMainActivity(config, (config) => {
+    config.modResults.contents = forwardNewIntents(config.modResults.contents, config.modResults.language);
+    return config;
+  });
   return withAndroidManifest(config, (config) => {
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(config.modResults);
     const set = (name, value) =>

@@ -123,7 +123,9 @@ to one service only, and your manifest's wins. Either:
 **Launch modes.** Taps are noticed when an activity is created or resumed, and when a `singleTop` or
 `singleTask` activity is handed the tap in `onNewIntent` — for a `ComponentActivity` (every
 `AppCompatActivity`) with no code from you. A plain `android.app.Activity` with either launch mode
-calls `setIntent(intent)` in `onNewIntent`.
+calls `setIntent(intent)` in `onNewIntent`. An activity whose `onNewIntent` does not call `super` —
+React Native's `ReactActivity` is one — passes the intent on with `Harkstar.handleNewIntent(intent)`;
+a tap handed over twice is counted once.
 
 **Keep `androidx.startup`'s `InitializationProvider`.** The library learns when your app comes to
 the foreground from `ProcessLifecycleOwner`, which it starts. An app that removes the provider from

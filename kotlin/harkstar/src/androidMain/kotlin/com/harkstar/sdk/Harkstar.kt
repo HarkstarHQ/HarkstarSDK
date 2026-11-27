@@ -326,6 +326,19 @@ public object Harkstar {
         if (Looper.myLooper() == Looper.getMainLooper()) thread(name = "harkstar-notification") { show() } else show()
     }
 
+    /**
+     * For an activity that does not pass `onNewIntent` on to `super`, and so hides from the library
+     * the intent that a notification tap brings an app already running to the front with — React
+     * Native's `ReactActivity`, on the New Architecture, is one. Called with that intent, the tap is
+     * counted and its deeplink opened or handed to [onDeeplink]. Other taps the library notices by
+     * itself, and one handed to it twice is counted once.
+     */
+    @JvmStatic
+    public fun handleNewIntent(intent: Intent?) {
+        if (!initialized.get()) return
+        TapDetector.check(intent, launchedBy = null)
+    }
+
     /** Sends what is queued now. */
     @JvmStatic
     public fun flush() {

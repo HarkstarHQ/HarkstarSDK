@@ -220,6 +220,33 @@ if [ "$only" != "--ios" ]; then
   wait_for "routed harkstarrn://promo?campaign_id=cmp_sample&amp;tap=test2"
   echo "a tap that started the app: routed"
 
+  # Taps on notifications Firebase showed while the app was in the background, which bring it back
+  # with the message in the intent's extras — started here with the intent Firebase's notification
+  # starts the app with. They reach MainActivity's onNewIntent, which React Native's activity keeps
+  # from the library, and which the config plugin edits to pass on. Real pushes found both
+  # (2026-11-28). Android 14's check of who started the app is for a launch; these bring back an
+  # activity Android already has, so they count.
+  back_with_tap() {
+    "$adb" shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x14000000 \
+      -n "$bundle/.MainActivity" --es google.message_id "$1-$(date +%s)" --es harkstar 1 \
+      --es campaign_id cmp_sample --es deeplink "'harkstarrn://promo?campaign_id=cmp_sample&tap=$1'" >/dev/null 2>&1
+    wait_for "routed harkstarrn://promo?campaign_id=cmp_sample&amp;tap=$1"
+  }
+  # The app still running.
+  "$adb" shell input keyevent KEYCODE_HOME
+  sleep 2
+  back_with_tap warm
+  echo "a tap that brought the running app back: routed"
+  # Killed by Android, its screen kept in recents: the screen is made again with the intent it first
+  # had, and the tap handed to it before JavaScript has loaded.
+  "$adb" shell input keyevent KEYCODE_HOME
+  sleep 2
+  "$adb" shell am kill "$bundle"
+  sleep 2
+  if "$adb" shell pidof "$bundle" >/dev/null; then echo "the app is still running"; exit 1; fi
+  back_with_tap relaunch
+  echo "a tap that brought back an app Android had killed: routed"
+
   # Switched off, one arriving while the app is open is not shown.
   wait_for 'resource-id="showForeground"'
   tap_on 'resource-id="showForeground"'
@@ -232,5 +259,5 @@ if [ "$only" != "--ios" ]; then
   posted "Test 2" || { echo "switched back on, the notification did not show: the quiet proved nothing"; exit 1; }
   echo "switched off: nothing shown"
   sleep 5
-  heard 2
+  heard 4
 fi

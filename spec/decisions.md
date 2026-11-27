@@ -146,6 +146,25 @@ slow start. Held, the link that brought the person in reaches the router wheneve
 the Expo config plugin's — and a proof that a link opened natively during launch reaches the
 framework's own link handling (`Linking.getInitialURL()`, say) on both platforms.
 
+## React Native on Android: one line in MainActivity
+
+**Chosen** (2026-11-28, found by real pushes): the app's `MainActivity.onNewIntent` calls
+`HarkstarReactNative.onNewIntent(intent)`. The Expo config plugin adds it; an app without Expo adds it
+by hand.
+
+**Why:** a tap on a notification Firebase showed while the app was in the background brings the app
+back through `onNewIntent` — whether it was still running, or killed by Android with its screen kept
+in recents, when Android makes the screen again with the intent it first had and hands the tap over
+before JavaScript has loaded. React Native's `ReactActivity` passes that intent to React Native and
+not to `super`, so the library's listener never hears it, and React Native drops it while it has no
+JavaScript running. Nothing inside React Native — a module, an activity listener — exists yet at that
+moment. `MainActivity` is the one place every such tap passes through. Calling `setIntent` there
+instead would also do, but changes what `getIntent()` returns to the rest of the app.
+
+**Changing it:** needs React Native to pass `onNewIntent` on to `super`, or to hold the intents it
+receives before JavaScript runs. The plugin refuses a `MainActivity` it cannot edit safely rather than
+skipping it, since a skip brings the uncounted taps back with nothing to say so.
+
 ## Which notifications are Harkstar's
 
 **Chosen** (2026-11-27): the server marks every message it sends, `harkstar: "1"` in its data. A

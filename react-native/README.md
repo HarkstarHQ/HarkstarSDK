@@ -32,8 +32,10 @@ npx expo install @harkstar/react-native
 ```
 
 The key is a publishable one (`pk_…`); the plugin refuses a secret key. It also takes `endpoint`,
-`debug`, `flushAt`, `flushInterval`, `maxQueueSize` and `requestTimeout` (seconds). Then
-`npx expo prebuild`, or your next build.
+`debug`, `flushAt`, `flushInterval`, `maxQueueSize` and `requestTimeout` (seconds). On Android it
+also adds an `onNewIntent` to `MainActivity` (see [Without Expo](#without-expo)), or a line to
+the one there. Then `npx expo prebuild`,
+or your next build.
 
 **3. Use it**, importing it in your app's entry file so it is wired as the app starts:
 
@@ -57,7 +59,9 @@ handler, and handed to that one.
 useEffect(() => Harkstar.onDeeplink((url) => router.push(url)), []);
 ```
 
-Treat `url` as untrusted input, as you would a link from a web page.
+Treat `url` as untrusted input, as you would a link from a web page. React Native Firebase's
+`onNotificationOpenedApp` and `getInitialNotification` see Harkstar's taps too: an app that navigates
+from them as well skips Harkstar's (`data.harkstar === '1'`), or it navigates twice.
 
 **While the app is open**, a Harkstar notification is shown as it would be in the background. To hide
 them on some screens — a chat, a checkout:
@@ -103,6 +107,21 @@ Android, in `AndroidManifest.xml`'s `<application>`:
 (and `Endpoint`, `Debug`, `FlushAt`, … / `com.harkstar.sdk.ENDPOINT`, `DEBUG`, `FLUSH_AT`, … for the
 other settings.)
 
+And on Android, in `MainActivity`, pass on the intent a notification tap brings the app back with —
+React Native's activity hands it to React Native alone, which drops it while JavaScript loads, so
+without this call those taps are neither counted nor routed. In Kotlin, as React Native's template
+is (in Java, the same call, with a semicolon); in an `onNewIntent` already there, add the call:
+
+```kotlin
+import android.content.Intent
+import com.harkstar.reactnative.HarkstarReactNative
+
+override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    HarkstarReactNative.onNewIntent(intent)
+}
+```
+
 **Start it from the settings, not from native code.** The library starts itself from Info.plist and
 AndroidManifest; an app does not call the native `Harkstar.initialize` too — a second start is
 ignored, and one without the settings would not route deeplinks to JavaScript. Nor does an Android
@@ -119,6 +138,9 @@ shows for native apps: in React Native, React Native Firebase's service receives
   first, so this package removes the library's. The library fetches the token itself at start, and
   takes React Native Firebase's refreshes; notifications that arrive while the app is open reach
   JavaScript through React Native Firebase, and the library shows them. Taps are counted natively.
+  A tap that brings the app back — still running, or killed by Android with its screen kept in
+  recents — arrives in `MainActivity.onNewIntent`, which React Native's activity keeps to itself;
+  one call there passes it on (the config plugin adds it).
 
 ## Developing
 
