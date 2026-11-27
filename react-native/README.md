@@ -4,7 +4,7 @@
 do the work — the queue, sending, sessions, notifications — exactly as in a native app. Its logic is
 the [contract](../spec/contract.md), and it reports itself as `harkstar-react-native`.
 
-Requires React Native 0.82 or later (the New Architecture), React Native Firebase 26 or later, and
+Requires React Native 0.83 or later (the New Architecture), React Native Firebase 26 or later, and
 for Expo, SDK 55 or later in a development build — not Expo Go, which cannot load a native library.
 
 ## Using it in an app

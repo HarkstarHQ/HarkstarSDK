@@ -5,9 +5,12 @@
 #
 #   scripts/check-react-native-floor.sh [react-native version] [react-native-firebase version]
 #
-# Defaults to the floor the guide states (0.82.1, 26.4.2). Needs an Xcode that version builds with:
-# React Native 0.82 does not build with Xcode 27, so CI runs this on Xcode 26
-# (.github/workflows/react-native.yml); locally, DEVELOPER_DIR picks one.
+# Defaults to the floor the guide states (0.83.10, 26.4.2). Needs an Xcode that version builds with;
+# CI runs this on Xcode 26 (.github/workflows/react-native.yml); locally, DEVELOPER_DIR picks one.
+#
+# Why 0.83: React Native 0.82 cannot be built for iOS beside React Native Firebase at all — as the
+# dynamic frameworks React Native Firebase needs, its own NativePerformance cannot find its own
+# ReactMarker::StartupLogger. Shown by CI on 2026-11-27 with the same app without this package.
 #
 # No Firebase files: the iOS library in this package has no Firebase in it, and its JavaScript only
 # warns when React Native Firebase is not set up, so events still flow — which is what this proves.
@@ -18,7 +21,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$(pwd)
-rn=${1:-0.82.1}
+rn=${1:-0.83.10}
 rnfb=${2:-26.4.2}
 port=4747
 work=$(mktemp -d)
@@ -83,8 +86,9 @@ EOF
 
 step "Pods, and a Release build for the Simulator"
 (cd "$app/ios" && USE_FRAMEWORKS=dynamic pod install >"$work/pods.log" 2>&1) || { tail -30 "$work/pods.log"; exit 1; }
-# React Native 0.82's fmt fails the clang of Xcode 26.4 and later (fmtlib/fmt#4740); a 0.82 app on
-# such an Xcode turns its consteval off, and the header sets the switch itself, so it is patched there.
+# React Native's bundled fmt fails the clang of Xcode 26.4 and later (fmtlib/fmt#4740) in some
+# versions; an app on such an Xcode turns its consteval off, and the header sets the switch itself, so
+# it is patched there.
 if [ "${FMT_WORKAROUND:-}" = 1 ] && [ -f "$app/ios/Pods/fmt/include/fmt/base.h" ]; then
   sed -i '' 's/^#  define FMT_USE_CONSTEVAL 1$/#  define FMT_USE_CONSTEVAL 0/' "$app/ios/Pods/fmt/include/fmt/base.h"
   echo "fmt's consteval turned off, as for Xcode 26.4 and later"

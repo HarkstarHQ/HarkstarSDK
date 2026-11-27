@@ -32,7 +32,7 @@
   "peerDependencies": {
     "@react-native-firebase/app": ">=26.0.0",
     "@react-native-firebase/messaging": ">=26.0.0",
-    "react-native": ">=0.82.0"
+    "react-native": ">=0.83.0"
   },
   "codegenConfig": {
     "name": "HarkstarSpec",

@@ -1,12 +1,12 @@
 name: React Native
 
-# The oldest React Native the package supports, on iOS. React Native 0.82's bundled fmt does not
-# compile with the clang of Xcode 26.4 and later (fmtlib/fmt#4740), and 0.82.1 is its last release:
-# a 0.82 app builds on Xcode 26.2 or 26.3 (26.2 is what React Native Firebase 26 needs at least). So
-# this uses one of those when the macos-26 image has it — found rather than named, as the image's
-# list changes — and otherwise the newest Xcode 26 with the fmt patch every 0.82 app on it applies
-# (FMT_WORKAROUND). The newest versions are checked by scripts/check-react-native.sh, which needs a
-# Simulator, an emulator and Firebase files, and runs on a developer's Mac.
+# The oldest React Native the package supports, on iOS: 0.83. React Native 0.82 cannot be built for
+# iOS beside React Native Firebase at all — its own NativePerformance fails to link as the dynamic
+# frameworks React Native Firebase needs, with or without this package (shown here 2026-11-27). The
+# floor is built on two Xcodes: 26.3, and the newest 26 — React Native's bundled fmt fails the clang
+# of 26.4 and later in some versions (fmtlib/fmt#4740), which the guide must say if it holds for the
+# floor. The newest versions are checked by scripts/check-react-native.sh, which needs a Simulator, an
+# emulator and Firebase files, and runs on a developer's Mac.
 on:
   push:
     branches: [main]
@@ -20,37 +20,32 @@ on:
 
 jobs:
   floor-ios:
-    name: React Native ${{ matrix.react-native }} on iOS, ${{ matrix.harkstar && 'with' || 'without' }} Harkstar
+    name: React Native ${{ matrix.react-native }} on iOS, Xcode ${{ matrix.xcode }}
     runs-on: macos-26
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          # The floor the guide states.
-          - { react-native: '0.82.1', react-native-firebase: '26.4.2', harkstar: true }
-          # The same app without the package: a failure here is React Native's or Firebase's, not ours.
-          - { react-native: '0.82.1', react-native-firebase: '26.4.2', harkstar: false }
-          # The next React Native, should the floor have to move.
-          - { react-native: '0.83.10', react-native-firebase: '26.4.2', harkstar: true }
+          - { react-native: '0.83.10', react-native-firebase: '26.4.2', xcode: '26.3' }
+          - { react-native: '0.83.10', react-native-firebase: '26.4.2', xcode: 'newest 26' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Xcode 26
+      - name: Xcode ${{ matrix.xcode }}
+        env:
+          WANTED: ${{ matrix.xcode }}
         run: |
           echo "installed:"; ls -d /Applications/Xcode*.app
-          xcode=$(ls -d /Applications/Xcode_26.2*.app /Applications/Xcode_26.3*.app 2>/dev/null | sort -V | tail -1 || true)
-          if [ -z "$xcode" ]; then
+          if [ "$WANTED" = "newest 26" ]; then
             xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-            echo "no Xcode 26.2 or 26.3 here: the newest 26, with React Native 0.82's fmt patched"
-            echo "FMT_WORKAROUND=1" >> "$GITHUB_ENV"
+          else
+            xcode=$(ls -d /Applications/Xcode_$WANTED*.app | sort -V | tail -1)
           fi
           echo "using $xcode"
           sudo xcode-select -s "$xcode/Contents/Developer"
           xcodebuild -version
       - name: A bare app, built, launched and heard
-        env:
-          WITHOUT_HARKSTAR: ${{ matrix.harkstar && '0' || '1' }}
         run: scripts/check-react-native-floor.sh "${{ matrix.react-native }}" "${{ matrix.react-native-firebase }}"
