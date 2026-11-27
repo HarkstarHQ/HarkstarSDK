@@ -31,6 +31,12 @@ kotlin {
         namespace = "com.harkstar.sdk"
         compileSdk = 37
         minSdk = 24
+        // What an app must compile against to use the library: what its dependencies need (androidx
+        // core 1.12: 34), not this build's own compileSdk, which the plugin would otherwise demand —
+        // shutting out every app still on 36, React Native 0.82's template among them.
+        aarMetadata {
+            minCompileSdk = 34
+        }
     }
 
     sourceSets {
