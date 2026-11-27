@@ -56,8 +56,8 @@ The Simulator receives real pushes on an Apple-silicon Mac; no iPhone is needed.
 no further than the sample: Sandbox only, and topic-specific to its bundle id.
 
 To see a real push end to end, run the opt-in UI test `RealPushTests`, as its comment says: it signs
-in as alice and waits ten minutes for a notification titled "iOS real push", which you send to alice
-from Harkstar, then taps it.
+in as alice and waits fifteen minutes for a notification titled "iOS real push", which you send to
+alice from Harkstar; then photographs it — as a banner, and held open with its image — and taps it.
 
 ## Launch arguments
 
