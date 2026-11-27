@@ -79,6 +79,12 @@ EOF
 
 step "Pods, and a Release build for the Simulator"
 (cd "$app/ios" && USE_FRAMEWORKS=dynamic pod install >"$work/pods.log" 2>&1) || { tail -30 "$work/pods.log"; exit 1; }
+# React Native 0.82's fmt fails the clang of Xcode 26.4 and later (fmtlib/fmt#4740); a 0.82 app on
+# such an Xcode turns its consteval off, and the header sets the switch itself, so it is patched there.
+if [ "${FMT_WORKAROUND:-}" = 1 ] && [ -f "$app/ios/Pods/fmt/include/fmt/base.h" ]; then
+  sed -i '' 's/^#  define FMT_USE_CONSTEVAL 1$/#  define FMT_USE_CONSTEVAL 0/' "$app/ios/Pods/fmt/include/fmt/base.h"
+  echo "fmt's consteval turned off, as for Xcode 26.4 and later"
+fi
 device=${SIMULATOR:-$(xcrun simctl list devices available | grep -m1 -E "iPhone" | grep -oE '[0-9A-F-]{36}')}
 if ! xcodebuild -workspace "$app/ios/HkFloor.xcworkspace" -scheme HkFloor -configuration Release \
   -destination "id=$device" -derivedDataPath "$work/build" ONLY_ACTIVE_ARCH=YES build -quiet >"$work/build.log" 2>&1; then
