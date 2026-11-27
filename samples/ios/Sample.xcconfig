@@ -1,0 +1,13 @@
+// The sample's settings that differ between machines: the bundle id the Firebase iOS app was
+// registered under, and the Apple team that signs it. Defaults here; a `Local.xcconfig` beside this
+// file, ignored by git, overrides them — for example:
+//
+//     HARKSTAR_BUNDLE_ID = com.example.staging
+//     DEVELOPMENT_TEAM = ABCDE12345
+//
+// Neither is needed against the fake server: the Simulator runs the sample unsigned.
+
+HARKSTAR_BUNDLE_ID = com.harkstar.sample
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

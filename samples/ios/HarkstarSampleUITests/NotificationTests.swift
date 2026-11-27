@@ -16,7 +16,8 @@ final class NotificationTests: XCTestCase {
 
     private func launch(_ arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = arguments
+        // The fake server, even on a Mac whose sample is set up for a real one.
+        app.launchArguments = ["-fakeServer"] + arguments
         app.launch()
         allowNotifications(app)
         return app

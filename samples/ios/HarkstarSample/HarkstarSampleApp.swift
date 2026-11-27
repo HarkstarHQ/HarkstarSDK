@@ -39,7 +39,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         if arguments.contains("-delegateFirst") {
             UNUserNotificationCenter.current().delegate = self
         }
-        let config = Bundle.main.url(forResource: "Harkstar", withExtension: "plist")
+        // `-fakeServer`, which the UI tests pass, keeps to the fake server even with Harkstar.plist here.
+        let config = arguments.contains("-fakeServer") ? [:] : Bundle.main.url(forResource: "Harkstar", withExtension: "plist")
             .flatMap { NSDictionary(contentsOf: $0) as? [String: Any] } ?? [:]
         Harkstar.initialize(
             apiKey: config["APIKey"] as? String ?? "pk_live_sample",

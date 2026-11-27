@@ -61,7 +61,7 @@ curl -s -X POST "localhost:$port/_control/reset" >/dev/null
 ) &
 
 xcodebuild -project samples/ios/HarkstarSample.xcodeproj -scheme HarkstarSample -destination "id=$device" \
-  -derivedDataPath "$derived/sample" test 2>&1 | grep -E "Test Case .*(passed|failed)|error:|\*\* TEST"
+  -derivedDataPath "$derived/sample" HARKSTAR_BUNDLE_ID=com.harkstar.sample DEVELOPMENT_TEAM= test 2>&1 | grep -E "Test Case .*(passed|failed)|error:|\*\* TEST"
 
 step "What the fake server heard"
 curl -s "localhost:$port/_control/requests" | node -e '

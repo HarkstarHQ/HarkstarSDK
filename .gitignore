@@ -18,4 +18,5 @@ Package.resolved
 
 # The iOS sample's server and Firebase settings (samples/ios/README.md).
 samples/ios/HarkstarSample/Harkstar.plist
+samples/ios/Local.xcconfig
 samples/ios/HarkstarSample/GoogleService-Info.plist
