@@ -1,4 +1,5 @@
 import FirebaseCore
+import FirebaseMessaging
 import Harkstar
 import SwiftUI
 import UserNotifications
@@ -66,6 +67,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     private var wrapper: WrappingDelegate?
+
+    // Firebase turns the APNs token into the FCM token Harkstar sends. In a SwiftUI app the app hands it
+    // over, as Firebase's guide says — Firebase's swizzling does not reach a SwiftUI app's delegate. A
+    // UIKit app with swizzling on needs neither this nor `FirebaseAppDelegateProxyEnabled`.
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        // Without GoogleService-Info.plist there is no Firebase, and Messaging would fail.
+        if FirebaseApp.app() != nil { Messaging.messaging().apnsToken = deviceToken }
+    }
 
     // The app's own delegate, when it has one: it still hears every notification and tap, and decides
     // what shows — unless Harkstar's switch is off. It counts what it hears, for the UI tests.

@@ -10,6 +10,7 @@
 		A10000000000000000000050 /* Harkstar */ = {isa = PBXBuildFile; productRef = A10000000000000000000042 /* Harkstar */; };
 		A10000000000000000000051 /* HarkstarNotificationService */ = {isa = PBXBuildFile; productRef = A10000000000000000000043 /* HarkstarNotificationService */; };
 		A10000000000000000000052 /* FirebaseCore */ = {isa = PBXBuildFile; productRef = A10000000000000000000044 /* FirebaseCore */; };
+		A10000000000000000000054 /* FirebaseMessaging */ = {isa = PBXBuildFile; productRef = A10000000000000000000045 /* FirebaseMessaging */; };
 		A10000000000000000000053 /* NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -100,6 +101,7 @@
 			files = (
 				A10000000000000000000050 /* Harkstar */,
 				A10000000000000000000052 /* FirebaseCore */,
+				A10000000000000000000054 /* FirebaseMessaging */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -166,6 +168,7 @@
 			packageProductDependencies = (
 				A10000000000000000000042 /* Harkstar */,
 				A10000000000000000000044 /* FirebaseCore */,
+				A10000000000000000000045 /* FirebaseMessaging */,
 			);
 			productName = HarkstarSample;
 			productReference = A10000000000000000000010 /* HarkstarSample.app */;
@@ -557,6 +560,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A10000000000000000000041 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseCore;
+		};
+		A10000000000000000000045 /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000041 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

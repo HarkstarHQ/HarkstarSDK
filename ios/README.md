@@ -41,6 +41,21 @@ func application(_ application: UIApplication,
 A SwiftUI app adds an app delegate with `@UIApplicationDelegateAdaptor`. Call `initialize` before
 `didFinishLaunching` returns, so a tap that launched the app is noticed.
 
+**A SwiftUI app, or one with Firebase's swizzling off, hands Firebase the APNs token**, as Firebase's
+guide says — Firebase's swizzling does not reach a SwiftUI app's delegate, and without the APNs token
+Firebase issues no FCM token, so Harkstar has nothing to send to:
+
+```swift
+import FirebaseMessaging
+
+func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+    Messaging.messaging().apnsToken = deviceToken
+}
+```
+
+Firebase also asks such an app to set `FirebaseAppDelegateProxyEnabled` to `NO` in Info.plist. A
+UIKit app with swizzling on needs neither.
+
 **4. Use it:**
 
 ```swift
