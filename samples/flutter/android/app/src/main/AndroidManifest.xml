@@ -32,6 +32,13 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- The checks' Firebase-shaped notification (FirebaseShapedNotification): fake-server builds only. -->
+        <receiver
+            android:name=".FirebaseShapedNotification"
+            android:enabled="${cleartext}"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <!-- Harkstar's settings: the library starts from these before any Dart runs. -->
         <meta-data android:name="com.harkstar.sdk.API_KEY" android:value="${harkstarApiKey}" />
         <meta-data android:name="com.harkstar.sdk.ENDPOINT" android:value="${harkstarEndpoint}" />

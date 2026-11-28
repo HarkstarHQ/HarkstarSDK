@@ -30,6 +30,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.concurrent.thread
+import java.util.Collections
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
@@ -346,16 +347,22 @@ public object Harkstar {
     }
 
     /**
-     * For an activity that does not pass `onNewIntent` on to `super`, and so hides from the library
-     * the intent that a notification tap brings an app already running to the front with — React
-     * Native's `ReactActivity`, on the New Architecture, is one. Called with that intent, the tap is
-     * counted and its deeplink opened or handed to [onDeeplink]. Other taps the library notices by
-     * itself, and one handed to it twice is counted once.
+     * For an activity the library cannot hear `onNewIntent` from — one that does not pass it on to
+     * `super` (React Native's `ReactActivity`, on the New Architecture), or that is not a
+     * `ComponentActivity` (Flutter's `FlutterActivity`, a plain `Activity`): called from its
+     * `onNewIntent`, with itself and the intent a notification tap brings the running app back with.
+     * The tap is counted and its deeplink opened or handed to [onDeeplink]. Other taps the library
+     * notices by itself, and one handed to it twice is counted once.
+     *
+     * Call it from `onNewIntent` itself: on Android 15 and later the library asks [activity] who sent
+     * the intent, which Android answers only there, and counts the tap only if the app sent it — as a
+     * notification's tap is; any other app could send the same extras (contract §8).
      */
     @JvmStatic
-    public fun handleNewIntent(intent: Intent?) {
+    @androidx.annotation.MainThread
+    public fun handleNewIntent(activity: Activity, intent: Intent?) {
         if (!initialized.get()) return
-        TapDetector.check(intent, launchedBy = null)
+        TapDetector.check(intent, launchedBy = null, newIntentOf = activity)
     }
 
     /** Sends what is queued now. */
@@ -591,8 +598,11 @@ public object Harkstar {
      *
      * Any app can start an app's launcher activity with any extras, forged notification ones too. On
      * Android 14 and later an activity knows who started it, and a tap counts only if the app itself
-     * did — Firebase's notification is the app's own `PendingIntent`. Before 14, and for an intent
-     * handed to a running activity, there is no telling; the integration guide says so.
+     * did — Firebase's notification is the app's own `PendingIntent`. On Android 15 and later the
+     * same holds for an intent handed to a running activity, asked inside `onNewIntent` — the only
+     * place Android answers. Before 14, and for a new intent seen only as the activity resumes (a
+     * plain `Activity` that just calls `setIntent`), there is no telling; the integration guide says
+     * so. A refused tap stays refused wherever its intent turns up next.
      *
      * Also reports the app as in the foreground when an activity is created — earlier than
      * `ProcessLifecycleOwner` does — so that a launch's first events, made in the activity's
@@ -604,27 +614,54 @@ public object Harkstar {
         private val listeners = WeakHashMap<Activity, Consumer<Intent>>()
 
         // The intent each activity was created with: one it holds later was handed to it in
-        // onNewIntent — and passed on with setIntent — and Android says nothing of who sent that.
+        // onNewIntent — and passed on with setIntent — and, as it resumes, Android says nothing of
+        // who sent that.
         private val launchIntents = WeakHashMap<Activity, Intent?>()
 
         // Activities created and not yet started: one that closes before starting — a router, a
         // trampoline — while the app is in the background never brings it to the foreground.
         private val notStarted = WeakHashMap<Activity, Boolean>()
 
+        // Taps refused as sent by another app — a launch it started (Android 14 and later), or an
+        // intent it handed an activity (15 and later). Kept two ways, on the main thread:
+        // - the intents themselves, weakly and by identity: one may yet be an activity's own as it
+        //   resumes — set by the app, or by FlutterFire — where Android no longer says who sent it.
+        //   However many arrive, none is forgotten while an activity still holds it (review 2).
+        // - their message ids, the last few: a router activity, refused, starts the next with the
+        //   same extras in a new intent, which the app itself sends (review 2).
+        private val refusedIntents: MutableSet<Intent> = Collections.newSetFromMap(WeakHashMap())
+        private val refusedIds = LinkedHashSet<String>()
+
+        private fun refuse(intent: Intent, messageId: String, why: String) {
+            refusedIntents += intent
+            refusedIds += messageId
+            if (refusedIds.size > 100) refusedIds.remove(refusedIds.first())
+            debug(why)
+        }
+
         /**
          * A tap noticed in [intent]. With [launchedBy] set, [intent] is that activity's launch intent,
-         * and on Android 14 and later counts only if the app itself started the activity.
+         * and on Android 14 and later counts only if the app itself started the activity. With
+         * [newIntentOf] set, [intent] was just handed to that activity's `onNewIntent`, and on Android
+         * 15 and later counts only if the app itself sent it — a notification's tap is sent as the app
+         * (measured 2026-11-28: Firebase's and the library's alike), anything else as itself, or as no
+         * one.
          */
-        fun check(intent: Intent?, launchedBy: Activity?) {
+        fun check(intent: Intent?, launchedBy: Activity?, newIntentOf: Activity? = null) {
             try {
                 val extras = intent?.extras ?: return
                 // Only an intent from a notification tap is read further; reading any extra unparcels
                 // them all (before Android 13), which can throw for an app's own types — caught below.
                 val messageId = extras.getString("google.message_id") ?: return
+                if (intent in refusedIntents || messageId in refusedIds) return
                 if (launchedBy != null && Build.VERSION.SDK_INT >= 34 &&
                     launchedBy.launchedFromUid != android.os.Process.myUid()
                 ) {
-                    debug("ignored a notification tap another app started this app with")
+                    refuse(intent, messageId, "ignored a notification tap another app started this app with")
+                    return
+                }
+                if (newIntentOf != null && Build.VERSION.SDK_INT >= 35 && !sentByThisApp(newIntentOf)) {
+                    refuse(intent, messageId, "ignored a notification tap another app brought this app back with")
                     return
                 }
                 val strings = HashMap<String, String>()
@@ -639,13 +676,25 @@ public object Harkstar {
             }
         }
 
+        /**
+         * Whether the intent [activity] is being handed in `onNewIntent` was sent by this app. Asked
+         * outside `onNewIntent` Android cannot say: then not refused — as a plain `Activity`'s taps,
+         * seen only as it resumes, are counted (decided by the owner 2026-11-28; the guide says so).
+         */
+        @androidx.annotation.RequiresApi(35)
+        private fun sentByThisApp(activity: Activity): Boolean = try {
+            activity.currentCaller.uid == android.os.Process.myUid()
+        } catch (e: IllegalStateException) {
+            true
+        }
+
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
             submit { foreground() }
             notStarted[activity] = true
             launchIntents[activity] = activity.intent
             check(activity.intent, launchedBy = activity)
             if (activity is OnNewIntentProvider) {
-                val listener = Consumer<Intent> { check(it, launchedBy = null) }
+                val listener = Consumer<Intent> { check(it, launchedBy = null, newIntentOf = activity) }
                 activity.addOnNewIntentListener(listener)
                 listeners[activity] = listener
             }

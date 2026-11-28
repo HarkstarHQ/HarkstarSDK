@@ -184,13 +184,20 @@ if [ "$only" != "--ios" ]; then
       sleep 2
       now=$(screen)
       if [[ "$now" == *"text=\"$1\""* ]]; then
-        tap_on "text=\"$1\""
+        # Tapped where this very reading saw it: reading the shade again can fail ("could not get
+        # idle state"), and did, a run in two (2026-11-28).
+        local bounds
+        bounds=$(printf '%s\n' "$now" | grep -F "text=\"$1\"" | head -1 | grep -oE 'bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ' || true)
+        [ -n "$bounds" ] || continue
+        set -- $bounds
+        "$adb" shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
         return 0
       fi
     done
     echo "never saw the notification \"$1\" in the shade"
     exit 1
   }
+  routed_tap() { wait_for "routed harkstarrn://promo?campaign_id=cmp_sample&amp;tap=$1"; }
   posted() {
     local all
     all=$("$adb" shell dumpsys notification --noredact)
@@ -220,32 +227,53 @@ if [ "$only" != "--ios" ]; then
   wait_for "routed harkstarrn://promo?campaign_id=cmp_sample&amp;tap=test2"
   echo "a tap that started the app: routed"
 
-  # Taps on notifications Firebase showed while the app was in the background, which bring it back
-  # with the message in the intent's extras — started here with the intent Firebase's notification
-  # starts the app with. They reach MainActivity's onNewIntent, which React Native's activity keeps
-  # from the library, and which the config plugin edits to pass on. Real pushes found both
-  # (2026-11-28). Android 14's check of who started the app is for a launch; these bring back an
-  # activity Android already has, so they count.
-  back_with_tap() {
-    "$adb" shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x14000000 \
-      -n "$bundle/.MainActivity" --es google.message_id "$1-$(date +%s)" --es harkstar 1 \
-      --es campaign_id cmp_sample --es deeplink "'harkstarrn://promo?campaign_id=cmp_sample&tap=$1'" >/dev/null 2>&1
-    wait_for "routed harkstarrn://promo?campaign_id=cmp_sample&amp;tap=$1"
+  # Taps that bring the app back, on a notification the app itself posted as Firebase does — the
+  # sample's FirebaseShapedNotification, which the check pokes — so sent as the app: counted once and
+  # routed, on every Android. (A notification the library shows counts its own tap before the app is
+  # brought back, so it proves nothing here; Firebase's real ones are proved by real pushes.)
+  direct() {
+    "$adb" shell am broadcast -n "$bundle/$bundle.FirebaseShapedNotification" --es tap "$1" --es link "harkstarrn://promo" >/dev/null
+    sleep 2
   }
   # The app still running.
+  direct warm
   "$adb" shell input keyevent KEYCODE_HOME
   sleep 2
-  back_with_tap warm
+  tap_notification "Direct warm"
+  routed_tap warm
   echo "a tap that brought the running app back: routed"
-  # Killed by Android, its screen kept in recents: the screen is made again with the intent it first
-  # had, and the tap handed to it before JavaScript has loaded.
+  # Killed by Android, its screen kept in recents.
+  direct relaunch
   "$adb" shell input keyevent KEYCODE_HOME
   sleep 2
   "$adb" shell am kill "$bundle"
   sleep 2
   if "$adb" shell pidof "$bundle" >/dev/null; then echo "the app is still running"; exit 1; fi
-  back_with_tap relaunch
+  tap_notification "Direct relaunch"
+  routed_tap relaunch
   echo "a tap that brought back an app Android had killed: routed"
+
+  # Another app bringing this one back with a notification's extras — the shell here, as any app
+  # could — on Android 15 and later is refused: neither routed nor counted (spec/decisions.md, who
+  # sent a tap). Before 15 nothing says who sent it, and it would count: not tried there.
+  if [ "$("$adb" shell getprop ro.build.version.sdk | tr -d '\r')" -ge 35 ]; then
+    "$adb" shell input keyevent KEYCODE_HOME
+    sleep 2
+    "$adb" shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x14000000 \
+      -n "$bundle/.MainActivity" --es google.message_id "forged-$(date +%s)" --es harkstar 1 \
+      --es campaign_id cmp_sample --es deeplink "'harkstarrn://promo?campaign_id=cmp_sample&tap=forged'" >/dev/null 2>&1
+    sleep 6
+    # A reading of the app's screen, not a failed read (which is empty) taken for "not routed".
+    wait_for 'resource-id="lastLink"' 30
+    if [[ "$(screen)" == *"tap=forged"* ]]; then echo "a tap another app sent was routed"; exit 1; fi
+    echo "a tap another app sent: refused"
+  fi
+  opens=4
+
+  # Afresh, so the test notifications are numbered from 1 again.
+  sleep 3
+  "$adb" shell am force-stop "$bundle"
+  "$adb" shell monkey -p "$bundle" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 
   # Switched off, one arriving while the app is open is not shown.
   wait_for 'resource-id="showForeground"'
@@ -259,5 +287,5 @@ if [ "$only" != "--ios" ]; then
   posted "Test 2" || { echo "switched back on, the notification did not show: the quiet proved nothing"; exit 1; }
   echo "switched off: nothing shown"
   sleep 5
-  heard 4
+  heard "$opens"
 fi

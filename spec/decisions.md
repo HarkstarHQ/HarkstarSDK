@@ -149,8 +149,9 @@ framework's own link handling (`Linking.getInitialURL()`, say) on both platforms
 ## React Native on Android: one line in MainActivity
 
 **Chosen** (2026-11-28, found by real pushes): the app's `MainActivity.onNewIntent` calls
-`HarkstarReactNative.onNewIntent(intent)`. The Expo config plugin adds it; an app without Expo adds it
-by hand.
+`HarkstarReactNative.onNewIntent(this, intent)` — the activity too, since 2026-11-28 (below: who sent a
+tap). The Expo config plugin adds it, and adds `this` to a line from before; an app without Expo adds
+it by hand.
 
 **Why:** a tap on a notification Firebase showed while the app was in the background brings the app
 back through `onNewIntent` — whether it was still running, or killed by Android with its screen kept
@@ -227,3 +228,26 @@ Not left to the activity: `FlutterActivity` keeps a new intent from `getIntent()
 sets it only for a message it has in its own store — a tap on a Firebase notification it does not
 know went uncounted (found by the check, 2026-11-28). A notification the library showed itself is
 counted through its own activity either way.
+
+## Who sent a tap that brings the app back
+
+**Chosen** (2026-11-28): on Android 15 and later, a notification tap handed to an activity in
+`onNewIntent` counts only if the app itself sent the intent. The library asks the activity
+(`getCurrentCaller()`), which Android answers only inside `onNewIntent` — so every way a new intent
+reaches the library carries the activity: its own listener on a `ComponentActivity`,
+`Harkstar.handleNewIntent(activity, intent)`, React Native's `HarkstarReactNative.onNewIntent(activity,
+intent)`, and Flutter's plugin, which hears the activity's new intents itself. A tap refused there is
+remembered, so it is not counted when the same intent is the activity's own as it resumes (set by the
+app, or by FlutterFire). Below Android 15 nothing changes.
+
+**Why:** any app on the phone can bring another to the front with a notification's extras, and an
+open counted from them is a lie in the campaign's results. Measured on Android 17: a tap on a
+notification Firebase showed, and on one the library showed, is sent as the app (its uid); one sent
+with `adb shell am start` — standing in for another app — as no one (uid −1). So the rule drops no
+real tap. A launch was already checked the same way from Android 14 (`launchedFromUid`).
+
+**The gap, decided by the owner:** a plain `android.app.Activity` that only calls `setIntent` in
+`onNewIntent` has its taps noticed as it resumes, where Android no longer says who sent them. They are
+counted, not dropped — losing every such app's real taps would be worse than an inflated count, and
+nothing is sent or leaked by one. Its guide says how to be checked: `handleNewIntent` from
+`onNewIntent`.

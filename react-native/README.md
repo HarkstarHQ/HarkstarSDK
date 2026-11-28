@@ -121,9 +121,12 @@ import com.harkstar.reactnative.HarkstarReactNative
 
 override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    HarkstarReactNative.onNewIntent(intent)
+    HarkstarReactNative.onNewIntent(this, intent)
 }
 ```
+
+The activity goes too: on Android 15 and later the library asks it who sent the intent — which it can
+say only inside `onNewIntent` — and counts the tap only if your app did, as a notification's tap is.
 
 **Start it from the settings, not from native code.** The library starts itself from Info.plist and
 AndroidManifest; an app does not call the native `Harkstar.initialize` too — a second start is

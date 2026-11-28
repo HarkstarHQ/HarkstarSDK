@@ -29,11 +29,18 @@ class MainActivity : ReactActivity() {
 
 test("Expo's MainActivity gets an onNewIntent that passes the intent on, after React Native's", () => {
   const out = forwardNewIntents(EXPO, 'kt');
-  assert.match(out, /override fun onNewIntent\(intent: Intent\) \{\n {4}super\.onNewIntent\(intent\)\n {4}HarkstarReactNative\.onNewIntent\(intent\)\n {2}\}/);
+  assert.match(out, /override fun onNewIntent\(intent: Intent\) \{\n {4}super\.onNewIntent\(intent\)\n {4}HarkstarReactNative\.onNewIntent\(this, intent\)\n {2}\}/);
   assert.match(out, /^import android\.content\.Intent$/m);
   assert.match(out, /^import com\.harkstar\.reactnative\.HarkstarReactNative$/m);
   assert.ok(out.indexOf('package com.example.app') < out.indexOf('import android.content.Intent'));
   assert.ok(out.includes('override fun getMainComponentName(): String = "main"'), 'the rest is kept');
+});
+
+test('a line from before the activity was passed gets it, or the project would not compile', () => {
+  const old = forwardNewIntents(EXPO, 'kt').replace('HarkstarReactNative.onNewIntent(this, intent)', 'HarkstarReactNative.onNewIntent(intent)');
+  const out = forwardNewIntents(old, 'kt');
+  assert.match(out, /HarkstarReactNative\.onNewIntent\(this, intent\)/);
+  assert.equal(out.match(/HarkstarReactNative\.onNewIntent\(/g)?.length, 1);
 });
 
 test('a second prebuild, without --clean, changes nothing', () => {
@@ -48,7 +55,7 @@ test("an onNewIntent another plugin added gets the call, rather than a second on
   );
   const out = forwardNewIntents(src, 'kt');
   assert.equal(out.match(/fun onNewIntent/g)?.length, 1);
-  assert.match(out, /override fun onNewIntent\(newIntent: Intent\?\) \{[\s\S]*HarkstarReactNative\.onNewIntent\(newIntent\)[\s\S]*Other\.handle\(newIntent\)/);
+  assert.match(out, /override fun onNewIntent\(newIntent: Intent\?\) \{[\s\S]*HarkstarReactNative\.onNewIntent\(this, newIntent\)[\s\S]*Other\.handle\(newIntent\)/);
   assert.equal(out.match(/^import android\.content\.Intent$/gm)?.length, 1, 'no second import');
 });
 
@@ -84,7 +91,7 @@ public class MainActivity extends ReactActivity {
 }
 `;
   const out = forwardNewIntents(src, 'java');
-  assert.match(out, /@Override\n {2}public void onNewIntent\(Intent intent\) \{\n {4}super\.onNewIntent\(intent\);\n {4}HarkstarReactNative\.onNewIntent\(intent\);\n {2}\}/);
+  assert.match(out, /@Override\n {2}public void onNewIntent\(Intent intent\) \{\n {4}super\.onNewIntent\(intent\);\n {4}HarkstarReactNative\.onNewIntent\(this, intent\);\n {2}\}/);
   assert.match(out, /^import android\.content\.Intent;$/m);
   assert.match(out, /^import com\.harkstar\.reactnative\.HarkstarReactNative;$/m);
   assert.equal(forwardNewIntents(out, 'java'), out);

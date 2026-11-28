@@ -130,10 +130,17 @@ Nothing to wire; a service that extends the library's calls `super.onRegistered`
 
 **Launch modes.** Taps are noticed when an activity is created or resumed, and when a `singleTop` or
 `singleTask` activity is handed the tap in `onNewIntent` — for a `ComponentActivity` (every
-`AppCompatActivity`) with no code from you. A plain `android.app.Activity` with either launch mode
-calls `setIntent(intent)` in `onNewIntent`. An activity whose `onNewIntent` does not call `super` —
-React Native's `ReactActivity` is one — passes the intent on with `Harkstar.handleNewIntent(intent)`;
-a tap handed over twice is counted once.
+`AppCompatActivity`) with no code from you. An activity whose `onNewIntent` the library cannot hear —
+one that does not call `super` (React Native's `ReactActivity`), or a plain `android.app.Activity` —
+passes it on, from `onNewIntent` itself: `Harkstar.handleNewIntent(this, intent)`. A tap handed over
+twice is counted once.
+
+**Who sent a tap.** Any app on the phone can open yours with a notification's extras. A tap that
+launches the app counts only if your app started it (Android 14 and later); one that brings it back
+counts only if your app sent it — as a notification's tap is, Firebase's and Harkstar's alike — on
+Android 15 and later, where `onNewIntent` can say who sent the intent. A plain `Activity` that only
+calls `setIntent(intent)` in `onNewIntent`, rather than `handleNewIntent`, has its taps noticed as it
+resumes, where Android no longer says: they are counted unchecked.
 
 **Keep `androidx.startup`'s `InitializationProvider`.** The library learns when your app comes to
 the foreground from `ProcessLifecycleOwner`, which it starts. An app that removes the provider from

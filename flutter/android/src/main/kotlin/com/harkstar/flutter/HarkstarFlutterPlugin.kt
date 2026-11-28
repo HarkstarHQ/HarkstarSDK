@@ -31,7 +31,9 @@ class HarkstarFlutterPlugin :
      * handed over here; a tap seen twice is counted once.
      */
     private val newIntents = io.flutter.plugin.common.PluginRegistry.NewIntentListener { intent: Intent ->
-        Harkstar.handleNewIntent(intent)
+        // The activity too: on Android 15 and later the library asks it who sent the intent, which
+        // it can say only now, inside onNewIntent — Flutter calls this listener from there.
+        activity?.activity?.let { Harkstar.handleNewIntent(it, intent) }
         false
     }
 
