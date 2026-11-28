@@ -1,0 +1,54 @@
+name: Flutter
+
+# The oldest Flutter the package supports: 3.27, with FlutterFire 16 (decided 2026-11-28). A bare app
+# from that Flutter's template, set up as the guide says, built for Android with the template's
+# Gradle and for iOS through CocoaPods — that Flutter's default — then launched on a Simulator and
+# asked what it sent (scripts/check-flutter-floor.sh). The newest versions are checked by
+# scripts/check-flutter.sh, which needs a Simulator, an emulator and Firebase files, and runs on a
+# developer's Mac.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'flutter/**'
+      - 'ios/Sources/**'
+      - 'kotlin/**'
+      - 'scripts/check-flutter-floor.sh'
+      - 'scripts/sync-flutter.sh'
+      - '.github/workflows/flutter.yml'
+  workflow_dispatch:
+    inputs:
+      keep_template_kotlin:
+        description: "Leave the template's Kotlin as it is (to see whether the guide's Kotlin 2 is needed)"
+        type: boolean
+        default: false
+
+jobs:
+  floor:
+    name: Flutter ${{ matrix.flutter }}, FlutterFire ${{ matrix.messaging }}
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { flutter: '3.27.4', messaging: '16.0.0', core: '4.0.0' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ matrix.flutter }}
+          channel: stable
+      - name: The floor, built and heard
+        env:
+          FIREBASE_MESSAGING: ${{ matrix.messaging }}
+          FIREBASE_CORE: ${{ matrix.core }}
+          KEEP_TEMPLATE_KOTLIN: ${{ inputs.keep_template_kotlin && '1' || '' }}
+        run: scripts/check-flutter-floor.sh
