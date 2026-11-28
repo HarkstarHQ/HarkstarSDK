@@ -1,0 +1,5 @@
+.dart_tool/
+build/
+pubspec.lock
+# Copies of ../ios/Sources, made by ../scripts/sync-flutter.sh: SwiftPM and CocoaPods compile them.
+ios/harkstar_flutter/Sources/harkstar_flutter/native/

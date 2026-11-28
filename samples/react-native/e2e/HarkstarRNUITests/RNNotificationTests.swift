@@ -1,16 +1,18 @@
 import XCTest
 
-/// The React Native sample's notifications on the Simulator, as a person meets them: banners shown,
-/// tapped, and their deeplinks reaching the app's router (`Harkstar.onDeeplink`) — from the
-/// foreground, from the background, and from a tap that launches the app before any JavaScript runs.
+/// The React Native and Flutter samples' notifications on the Simulator, as a person meets them:
+/// banners shown, tapped, and their deeplinks reaching the app's router — from the foreground, from
+/// the background, and from a tap that launches the app before any JavaScript or Dart runs.
 ///
-/// Run by `scripts/check-react-native.sh`, which builds and installs the sample, sends it a
-/// Firebase-shaped notification every few seconds while these run (`xcrun simctl push`), and then
-/// asks the fake server what it heard: one open per tap. The tests drive the installed app by its
-/// bundle id (`HARKSTAR_APP`), so this project has no app of its own.
+/// Run by `scripts/check-react-native.sh` and `scripts/check-flutter.sh`, which build and install a
+/// sample, send it a Firebase-shaped notification every few seconds while these run (`xcrun simctl
+/// push`), and then ask the fake server what it heard: one open per tap. The tests drive the
+/// installed app by its bundle id (`HARKSTAR_APP`), and expect the link the script sends
+/// (`HARKSTAR_LINK`), so this project has no app of its own. Both samples name their controls alike.
 final class RNNotificationTests: XCTestCase {
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     private let bundleId = ProcessInfo.processInfo.environment["HARKSTAR_APP"] ?? "com.harkstar.sample"
+    private let link = ProcessInfo.processInfo.environment["HARKSTAR_LINK"] ?? "harkstarrn://promo"
 
     override func setUp() {
         continueAfterFailure = false
@@ -19,7 +21,7 @@ final class RNNotificationTests: XCTestCase {
     private func launch() -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: bundleId)
         app.launch()
-        // JavaScript draws the screen: it can take a moment after launch.
+        // JavaScript or Dart draws the screen: it can take a moment after launch.
         let ask = app.buttons["askPermission"]
         XCTAssertTrue(ask.waitForExistence(timeout: 60), "the sample's screen never appeared")
         ask.tap()
@@ -50,7 +52,7 @@ final class RNNotificationTests: XCTestCase {
 
     private func waitForRoutedLink(_ app: XCUIApplication, timeout: TimeInterval = 30) {
         let text = app.staticTexts["lastLink"]
-        let predicate = NSPredicate(format: "label BEGINSWITH %@", "routed harkstarrn://promo")
+        let predicate = NSPredicate(format: "label BEGINSWITH %@", "routed \(link)")
         let expectation = XCTNSPredicateExpectation(predicate: predicate, object: text)
         XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: timeout), .completed,
                        "the deeplink never reached the router: \(text.exists ? text.label : "no lastLink")")

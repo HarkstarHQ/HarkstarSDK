@@ -1,0 +1,5 @@
+# Used by `flutter pub publish` in place of .gitignore, which leaves out the iOS sources the package
+# needs (copied in by ../scripts/sync-flutter.sh).
+.dart_tool/
+build/
+pubspec.lock

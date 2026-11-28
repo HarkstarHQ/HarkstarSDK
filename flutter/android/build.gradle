@@ -1,0 +1,53 @@
+group = 'com.harkstar.flutter'
+version = '1.0'
+
+apply plugin: 'com.android.library'
+// Android Gradle Plugin 9 can compile Kotlin itself — unless the app turns that off, as Flutter
+// 3.44's template does (android.builtInKotlin=false). Otherwise, and before 9 (Flutter 3.27's apps),
+// a library applies Kotlin's plugin, which the app's build already has.
+def builtInKotlin = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.split('\\.')[0].toInteger() >= 9 &&
+        project.findProperty('android.builtInKotlin')?.toString() != 'false'
+if (!builtInKotlin) {
+    apply plugin: 'kotlin-android'
+}
+
+// The package's version: what events report as context.library's, and the Android library's, which
+// is released at the same version.
+def packageVersion = file('../pubspec.yaml').readLines().find { it.startsWith('version:') }
+        .substring('version:'.length()).trim()
+
+rootProject.allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+android {
+    namespace = 'com.harkstar.flutter'
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 24
+        buildConfigField 'String', 'HARKSTAR_FLUTTER_VERSION', "\"${packageVersion}\""
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    sourceSets {
+        main.java.srcDirs += 'src/main/kotlin'
+    }
+}
+
+// Kotlin for the same JVM as Java above, whichever compiles it.
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile).configureEach {
+    compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+}
+
+dependencies {
+    implementation "com.harkstar:harkstar:${packageVersion}"
+}

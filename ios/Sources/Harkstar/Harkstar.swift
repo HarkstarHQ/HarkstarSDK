@@ -10,7 +10,9 @@ import FirebaseMessaging
 import Foundation
 import UIKit
 import UserNotifications
-#if SWIFT_PACKAGE
+// HARKSTAR_ONE_MODULE: compiled into one module with HarkstarCore — Flutter's package, whose Swift
+// package builds the copied sources as a single target.
+#if SWIFT_PACKAGE && !HARKSTAR_ONE_MODULE
 import HarkstarCore
 #endif
 

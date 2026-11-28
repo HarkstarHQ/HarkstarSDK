@@ -1,0 +1,33 @@
+name: harkstar_flutter
+description: >-
+  Harkstar for Flutter: events, identity and push notifications — campaigns, their opens and the
+  purchases they bring — over the native Android and iOS libraries.
+version: 0.1.0
+homepage: https://harkstar.com
+repository: https://github.com/HarkstarHQ/HarkstarSDK
+issue_tracker: https://github.com/HarkstarHQ/HarkstarSDK/issues
+
+# FlutterFire 16 and 17 (decided 2026-11-28): firebase_messaging 16 runs on Flutter 3.27 and Dart 3.6.
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  firebase_core: ">=4.0.0 <6.0.0"
+  firebase_messaging: ">=16.0.0 <18.0.0"
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.harkstar.flutter
+        pluginClass: HarkstarFlutterPlugin
+      ios:
+        pluginClass: HarkstarFlutterPlugin

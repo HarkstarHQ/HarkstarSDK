@@ -194,3 +194,32 @@ React Native Firebase's and `expo-notifications'`, and both answer "show nothing
 JavaScript configures them — so "shown by default" would quietly not hold. There the library's own
 answer stands for Harkstar's notifications (the switch, as everywhere); those delegates still hear
 each one arrive. In a native app the app's own delegate decides, as before.
+
+## Flutter: the iOS library inside the package, under its own name
+
+**Chosen** (2026-11-28): the Flutter package is `harkstar_flutter`, and on iOS it compiles the iOS
+library's sources (copied in) into its own one module, with Firebase from FlutterFire's — the same
+files through Swift Package Manager and CocoaPods. It starts the library as launch finishes, from a
+small Objective-C observer, not from Flutter's plugin registration.
+
+**Why:**
+- **The name.** A Flutter plugin's Swift module carries its pub name. Named `harkstar`, the app built
+  a module `harkstar` beside the iOS library's `Harkstar`, and on macOS's case-insensitive disk the
+  build failed (the spike, 2026-11-28). The owner chose `harkstar_flutter`.
+- **Inside, not beside.** Depending on the iOS library's own Swift package would tie each package
+  release to a tag of this repository and work for Swift Package Manager only; copied sources serve
+  CocoaPods too, as React Native's pod does. Unlike React Native's, the module links Firebase:
+  FlutterFire's Swift package and pods share it (checked in the spike), so the library takes the
+  push token and registers by installation id itself, as in a native app.
+- **The start.** In an app with scenes — Flutter 3.44's template is one — Flutter registers plugins
+  only after launch has finished, too late for the delegate the tap that launched the app is handed
+  to. An observer of the launch notice, registered as the package loads, starts the library during
+  launch, as React Native's does.
+
+**On Android** the package is as React Native's: the library's messaging service removed (FlutterFire's
+and the library's tie for Firebase's messages), the token fetched natively and refreshed from Dart,
+foreground notifications handed from Dart to the library. Taps that bring the app back need no line
+in `MainActivity`, unlike React Native's: the plugin hears the activity's new intents and hands them
+to the library. Not left to the activity — `FlutterActivity` keeps a new intent from `getIntent()`,
+and FlutterFire sets it only for messages it received itself, so a Harkstar notification the library
+showed while the app was open, tapped later, went uncounted (found by the check, 2026-11-28).

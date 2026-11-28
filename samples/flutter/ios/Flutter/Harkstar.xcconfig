@@ -1,0 +1,11 @@
+// The sample's Harkstar settings, read into Info.plist and the target's bundle id and team. Against
+// the conformance fake server on this Mac by default; ./configure-ios.sh writes Harkstar.local.xcconfig
+// (ignored by git) from ../harkstar.local.json — the bundle id and team always, the key and endpoint
+// unless HARKSTAR_FAKE_SERVER=1.
+HARKSTAR_BUNDLE_ID = com.harkstar.sample
+HARKSTAR_TEAM =
+HARKSTAR_API_KEY = pk_live_sample
+// `//` would start a comment: $() keeps the two slashes apart.
+HARKSTAR_ENDPOINT = http:/$()/localhost:4747
+
+#include? "Harkstar.local.xcconfig"

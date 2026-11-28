@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!--
+          FlutterFire's messaging service and the library's take Firebase's messages at the same
+          priority, and Android delivers to one — FlutterFire's, declared first: the library's is
+          removed rather than left to chance. The token is fetched natively at start and refreshed
+          from Dart; a notification that arrives while the app is open reaches Dart through
+          FlutterFire, which hands it to the library to show. Taps are counted by the library's
+          activity callbacks, which need no service.
+        -->
+        <service
+            android:name="com.harkstar.sdk.HarkstarMessagingService"
+            tools:node="remove" />
+
+        <!--
+          Starts the library as the app's process starts, before any Dart — so the tap that launched
+          the app is counted — and after Firebase's own provider (initOrder 100; higher runs first).
+        -->
+        <provider
+            android:name="com.harkstar.flutter.HarkstarInitProvider"
+            android:authorities="${applicationId}.harkstar-init"
+            android:exported="false"
+            android:initOrder="10" />
+    </application>
+</manifest>

@@ -2,7 +2,7 @@
 import Foundation
 import os
 import UIKit
-#if SWIFT_PACKAGE
+#if SWIFT_PACKAGE && !HARKSTAR_ONE_MODULE
 import HarkstarCore
 #endif
 
