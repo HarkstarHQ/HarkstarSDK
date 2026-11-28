@@ -1,0 +1,72 @@
+{
+  "title": "Once the person has chosen, the choice wins over startOptedOut at every later launch: opted in stays in, opted out stays out",
+  "config": {
+    "startOptedOut": true
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "assert_requests": 0
+    },
+    {
+      "opt_in": {}
+    },
+    {
+      "restart": {}
+    },
+    {
+      "track": {
+        "event": "opted_in"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "opt_out": {}
+    },
+    {
+      "restart": {
+        "startOptedOut": false
+      }
+    },
+    {
+      "track": {
+        "event": "opted_out"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "advance": 15
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "event": "opted_in"
+          }
+        ]
+      }
+    ]
+  }
+}

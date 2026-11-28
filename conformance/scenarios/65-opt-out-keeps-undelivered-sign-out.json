@@ -1,0 +1,164 @@
+{
+  "title": "optOut() discarding a sign-out reset() queued but could not deliver keeps an unlink in its place \u2014 same anonymous id, only the push token; a sign-out already delivered leaves nothing to send",
+  "server": {
+    "responses": [
+      "accept",
+      "accept",
+      "accept",
+      "drop"
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "set_push_token": "tok-1"
+    },
+    {
+      "identify": {
+        "user_id": "user_1",
+        "user_hash": "valid"
+      }
+    },
+    {
+      "reset": {}
+    },
+    {
+      "opt_out": {}
+    },
+    {
+      "advance": 600
+    },
+    {
+      "assert_requests": 5
+    },
+    {
+      "opt_in": {}
+    },
+    {
+      "identify": {
+        "user_id": "user_3"
+      }
+    },
+    {
+      "reset": {}
+    },
+    {
+      "opt_out": {}
+    },
+    {
+      "advance": 600
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<eq:anon>",
+            "context": {
+              "push_token": "tok-1"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "user_1",
+            "user_hash": "<any>",
+            "anonymous_id": "<eq:anon>",
+            "context": {
+              "push_token": "tok-1"
+            }
+          }
+        ]
+      },
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:signedout>",
+            "context": {
+              "push_token": "tok-1",
+              "session_id": "<any>"
+            }
+          }
+        ]
+      },
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "user_hash": "<absent>",
+            "traits": "<absent>",
+            "anonymous_id": "<eq:signedout>",
+            "context": {
+              "push_token": "tok-1",
+              "platform": "<absent>",
+              "library": "<any>",
+              "app_version": "<absent>",
+              "os_version": "<absent>",
+              "device_model": "<absent>",
+              "locale": "<absent>",
+              "timezone": "<absent>",
+              "session_id": "<absent>",
+              "campaign_id": "<absent>"
+            }
+          }
+        ]
+      },
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<eq:signedout>"
+          }
+        ]
+      },
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "user_3",
+            "anonymous_id": "<eq:signedout>"
+          }
+        ]
+      },
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<ne:signedout>",
+            "context": {
+              "push_token": "tok-1",
+              "session_id": "<any>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

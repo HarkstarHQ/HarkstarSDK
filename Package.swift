@@ -29,9 +29,16 @@ let package = Package(
                 .product(name: "FirebaseInstallations", package: "firebase-ios-sdk"),
                 .product(name: "FirebaseMessaging", package: "firebase-ios-sdk"),
             ],
-            path: "ios/Sources/Harkstar"
+            path: "ios/Sources/Harkstar",
+            // What the library collects, for the app's privacy report: the one manifest, which the React
+            // Native and Flutter packages take from their copies of these sources.
+            resources: [.process("PrivacyInfo.xcprivacy")]
         ),
-        .target(name: "HarkstarNotificationService", path: "ios/Sources/HarkstarNotificationService"),
+        .target(
+            name: "HarkstarNotificationService",
+            path: "ios/Sources/HarkstarNotificationService",
+            resources: [.process("PrivacyInfo.xcprivacy")]
+        ),
         .testTarget(name: "HarkstarCoreTests", dependencies: ["HarkstarCore"], path: "ios/Tests/HarkstarCoreTests"),
     ]
 )

@@ -8,15 +8,20 @@ package struct Configuration: Sendable {
     package var flushIntervalSeconds: Int = 10
     package var maxQueueSize: Int = 10000
     package var requestTimeoutSeconds: Int = 30
+    /// Until the person has made a choice — `optIn()` or `optOut()` — behave as opted out: nothing is
+    /// queued or sent, not even the start's identify (contract §10).
+    package var startOptedOut: Bool = false
 
     package init(apiKey: String, endpoint: String = "https://ingest.harkstar.com", flushAt: Int = 20,
-                 flushIntervalSeconds: Int = 10, maxQueueSize: Int = 10000, requestTimeoutSeconds: Int = 30) {
+                 flushIntervalSeconds: Int = 10, maxQueueSize: Int = 10000, requestTimeoutSeconds: Int = 30,
+                 startOptedOut: Bool = false) {
         self.apiKey = apiKey
         self.endpoint = endpoint
         self.flushAt = flushAt
         self.flushIntervalSeconds = flushIntervalSeconds
         self.maxQueueSize = maxQueueSize
         self.requestTimeoutSeconds = requestTimeoutSeconds
+        self.startOptedOut = startOptedOut
     }
 }
 
@@ -122,8 +127,12 @@ package final class Engine: @unchecked Sendable {
         var state = try Engine.load(storage, log) ?? State(anonymousId: ids.uuid())
         let queue = QueueLog(storage: storage, log: log)
         try queue.load()
-        // Opted out, the queue is empty: a clear the last run could not save is made now.
-        if state.optedOut, !queue.isEmpty { queue.clear() }
+        // Opted out, the queue is empty: a clear the last run could not save is made now — or what was
+        // queued before an app switched startOptedOut on, with no choice made yet.
+        if Engine.optedOut(state, config), !queue.isEmpty { queue.clear() }
+        // Sending, nothing is held back for an unlink: the start's identify does its work. Only an app
+        // that switched startOptedOut off for people who never chose gets here with one.
+        if !Engine.optedOut(state, config) { state.pendingUnlink = nil }
         queue.commit()
         var startsRequest = false
         if state.requestStarts.contains(where: { !queue.contains($0) }) {
@@ -183,10 +192,11 @@ package final class Engine: @unchecked Sendable {
         // a new session, and the campaign that brought the person in is over.
         if state.sessionId == nil { state.sessionId = ids.uuid() } else { endSessionIfAway() }
         state.backgroundAt = nil
-        if !state.optedOut { enqueueIdentify(at: clock.nowMillis()) }
+        if !optedOut { enqueueIdentify(at: clock.nowMillis()) }
         persist()
-        // At every start, the server hears what this device is now — signed in or out.
-        return !state.optedOut
+        // At every start, the server hears what this device is now — signed in or out. Opted out, an
+        // unlink still held is the one thing sent.
+        return !optedOut || state.pendingUnlink != nil
     }
 
     /// The app went to the background. Returns whether to flush — always: what is queued goes now.
@@ -304,17 +314,44 @@ package final class Engine: @unchecked Sendable {
         return true
     }
 
+    /// A signed-out identify under `anonymousId` that carries nothing but `token` and the library — no
+    /// traits, no platform or other device details, no session. It moves the token off the previous
+    /// person's device on the server (contract §10).
+    private func unlinkEvent(_ at: Int64, anonymousId: String, token: String) -> Queued {
+        Queued(at: at, event: Event(
+            type: "identify", event: nil, messageId: ids.uuid(), timestamp: isoTimestamp(at),
+            anonymousId: anonymousId, userId: nil, userHash: nil, properties: nil, traits: nil,
+            context: EventContext(platform: nil, library: library, pushToken: token)
+        ))
+    }
+
     /// Contract §9's steps 2–4, with the lock held, all at once. Step 1, sending what the leaving
     /// person did, is the flush that follows: their events are ahead in the queue carrying their ids,
     /// and the sign-out's identify is marked to start a request of its own, so whichever flush sends
     /// them sends them in requests of their own (§9).
+    ///
+    /// If the server may have this device linked to the person leaving, the sign-out must reach it
+    /// (contract §10). Sending, its identify is remembered, so that an `optOut()` discarding it before
+    /// it is delivered keeps an unlink in its place. Opted out, nothing is queued; with a push token
+    /// known, an unlink is held instead — the only thing sent while opted out.
     private func signOut(_ at: Int64) {
+        let linked = state.linked || state.pendingUnlink != nil || state.queuedSignOut.map { queue.contains($0) } == true
+        let token = state.pushToken
+        let out = optedOut
         state.userId = nil
         state.userHash = nil
         state.campaignId = nil
         state.anonymousId = ids.uuid()
         state.sessionId = ids.uuid()
-        startsRequest(enqueueIdentify(at: at))
+        let signedOut = enqueueIdentify(at: at)
+        startsRequest(signedOut)
+        state.linked = false
+        state.queuedSignOut = linked && !out ? signedOut : nil
+        if linked, out, let token {
+            state.pendingUnlink = unlinkEvent(at, anonymousId: state.anonymousId, token: token)
+        } else {
+            state.pendingUnlink = nil
+        }
     }
 
     /// With the lock held: no request will hold this event together with any before it.
@@ -379,22 +416,47 @@ package final class Engine: @unchecked Sendable {
         locked { state.recentOpens.contains(messageId) }
     }
 
+    /// Whether nothing is sent: the person's recorded choice, or — until they have made one —
+    /// `startOptedOut`. The default is never saved as a choice, so an app that switches it off later
+    /// starts sending for everyone who never chose (contract §10).
+    private static func optedOut(_ state: State, _ config: Configuration) -> Bool {
+        state.optedOut || (config.startOptedOut && !state.optedIn)
+    }
+
+    /// With the lock held.
+    private var optedOut: Bool { Engine.optedOut(state, config) }
+
+    /// A sign-out still queued — its identify not yet delivered, from a device the server may have as
+    /// the person's — is not lost with the queue: an unlink under its anonymous id, with its token and
+    /// time, is held in its place (contract §10).
     package func optOut() {
         locked {
+            if let id = state.queuedSignOut, let signOut = queue.items().first(where: { $0.event.messageId == id }),
+               let token = signOut.event.context.pushToken {
+                state.pendingUnlink = unlinkEvent(signOut.at, anonymousId: signOut.event.anonymousId, token: token)
+            }
+            state.queuedSignOut = nil
             state.optedOut = true
+            state.optedIn = false
             queue.clear()
             persist()
         }
     }
 
+    /// Records the choice even when sending already — so a later `startOptedOut` leaves this person
+    /// in — and, if it was opted out, sends the identify a start would (contract §10).
     package func optIn(at: Int64? = nil) -> Bool {
         let at = at ?? clock.nowMillis()
         return locked {
-            if !state.optedOut { return false }
+            let wasOut = optedOut
             state.optedOut = false
-            enqueueIdentify(at: at)
+            state.optedIn = true
+            // The identify sent now is under the same anonymous id, with the token: an unlink still
+            // held is superseded by it.
+            state.pendingUnlink = nil
+            if wasOut { enqueueIdentify(at: at) }
             persist()
-            return true
+            return wasOut
         }
     }
 
@@ -406,14 +468,17 @@ package final class Engine: @unchecked Sendable {
     /// With the lock held. Returns the identify's message id, if it was queued.
     @discardableResult
     private func enqueueIdentify(traits: [String: JSONValue] = [:], at: Int64) -> String? {
-        enqueue("identify", name: nil, traits: traits.isEmpty ? nil : traits, withToken: true, at: at)
+        let id = enqueue("identify", name: nil, traits: traits.isEmpty ? nil : traits, withToken: true, at: at)
+        // The server may now have this device linked to someone: a reset while opted out unlinks it.
+        if id != nil, state.userId != nil { state.linked = true }
+        return id
     }
 
     /// With the lock held. Returns the event's message id, if it was queued.
     @discardableResult
     private func enqueue(_ type: String, name: String?, properties: [String: JSONValue]? = nil,
                          traits: [String: JSONValue]? = nil, withToken: Bool = false, at: Int64) -> String? {
-        if state.optedOut { return nil }
+        if optedOut { return nil }
         endCampaignIfAway(at)
         let sessionId: String
         if let current = state.sessionId {
@@ -494,7 +559,7 @@ package final class Engine: @unchecked Sendable {
     package func tick() -> Bool {
         let now = clock.nowMillis()
         return locked {
-            if queue.isEmpty { return false }
+            if optedOut ? state.pendingUnlink == nil : queue.isEmpty { return false }
             if retryAt != 0 { return now >= retryAt }
             return now - lastFlushAt >= Int64(min(config.flushIntervalSeconds, Engine.maxSettingSeconds)) * 1000
         }
@@ -517,7 +582,14 @@ package final class Engine: @unchecked Sendable {
         while true {
             let batch: [Queued]? = locked {
                 let now = clock.nowMillis()
-                if queue.isEmpty || state.optedOut || stopped || now < pausedUntil || now < retryAt { return nil }
+                if stopped || now < pausedUntil || now < retryAt { return nil }
+                // Opted out, the one thing sent is an unlink, on its own (contract §10).
+                if optedOut {
+                    guard let unlink = state.pendingUnlink else { return nil }
+                    lastFlushAt = now
+                    return [unlink]
+                }
+                if queue.isEmpty { return nil }
                 lastFlushAt = now
                 // Too old to send usefully: see spec/decisions.md.
                 let stale = queue.items().filter { now &- $0.at > Engine.maxAgeMs }
@@ -534,9 +606,15 @@ package final class Engine: @unchecked Sendable {
                 // Removed by message_id, not by position: while the request was out the queue may have
                 // changed — a full queue drops its oldest, which may be the very events sent.
                 let sent = batch.map(\.event.messageId)
+                // Only if it is still the one held: a reset or optIn while it was out replaced it.
+                func removeUnlink() {
+                    if let held = state.pendingUnlink, sent.contains(held.event.messageId) { state.pendingUnlink = nil }
+                    if let held = state.queuedSignOut, sent.contains(held) { state.queuedSignOut = nil }
+                }
                 switch outcome {
                 case .remove:
                     queue.remove(sent)
+                    removeUnlink()
                     retryAt = 0
                     attempt = 0
                     batchLimit = Engine.maxPerRequest
@@ -545,6 +623,7 @@ package final class Engine: @unchecked Sendable {
                     if batch.count == 1 {
                         log.warn("dropped \(batch[0].event.event ?? batch[0].event.type): the server refused it as too large")
                         queue.remove(sent)
+                        removeUnlink()
                     } else {
                         batchLimit = max(1, batch.count / 2)
                     }

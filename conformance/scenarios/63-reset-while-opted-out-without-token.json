@@ -1,0 +1,53 @@
+{
+  "title": "reset() while opted out with no push token known sends nothing: there is no token to move off the previous person's device",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "identify": {
+        "user_id": "user_1"
+      }
+    },
+    {
+      "opt_out": {}
+    },
+    {
+      "reset": {}
+    },
+    {
+      "advance": 15
+    },
+    {
+      "restart": {}
+    },
+    {
+      "advance": 15
+    },
+    {
+      "assert_requests": 2
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>"
+          }
+        ]
+      },
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "user_1"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -17,6 +17,8 @@ Pod::Spec.new do |s|
   s.source       = { :git => 'https://github.com/HarkstarHQ/HarkstarSDK.git', :tag => "v#{s.version}" }
   s.source_files = 'ios/*.mm', 'ios/native/HarkstarCore/**/*.swift', 'ios/native/Harkstar/**/*.swift'
   s.swift_version = '6.0'
+  # What the library collects, for the app's privacy report: the iOS library's manifest, copied in.
+  s.resource_bundles = { 'HarkstarReactNative_privacy' => ['ios/native/Harkstar/PrivacyInfo.xcprivacy'] }
   s.pod_target_xcconfig = {
     'SWIFT_ACTIVE_COMPILATION_CONDITIONS' => '$(inherited) HARKSTAR_NO_FIREBASE',
     # The library's two Swift modules become one here; `package` declarations need a package name.

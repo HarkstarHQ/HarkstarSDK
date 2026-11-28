@@ -103,6 +103,48 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(log.warnings.filter { $0.contains("could not save") }.count, 1, "\(log.warnings)")
     }
 
+    /// An app that switches startOptedOut on in an update, for someone who never chose: what the last
+    /// version queued is discarded unsent, and nothing new is queued, until optIn.
+    func testSwitchingStartOptedOutOnDiscardsWhatWasQueued() async throws {
+        let disk = CountingStorage()
+        let before = try makeEngine(disk)
+        _ = before.start()
+        _ = before.track("queued_offline")
+        let server = SlowServer(delayMillis: 0)
+        let out = try makeEngine(disk, transport: server, startOptedOut: true)
+        XCTAssertFalse(out.start())
+        _ = out.track("while_out")
+        await out.flush()
+        XCTAssertEqual(server.events.map(\.name), [])
+        let opted = try makeEngine(disk, transport: server, startOptedOut: true)
+        _ = opted.start()
+        XCTAssertTrue(opted.optIn())
+        _ = opted.track("after")
+        await opted.flush()
+        XCTAssertEqual(server.events.map(\.name), ["identify", "after"])
+    }
+
+    /// The choice is written to the store, read back, and wins over the setting at the next launch.
+    func testAChoiceIsSavedAndReadBack() throws {
+        let disk = CountingStorage()
+        let first = try makeEngine(disk, startOptedOut: true)
+        _ = first.optIn()
+        XCTAssertTrue(try makeEngine(disk, startOptedOut: true).start())
+        let second = try makeEngine(disk)
+        second.optOut()
+        XCTAssertFalse(try makeEngine(disk).start())
+    }
+
+    /// A store saved before choices were recorded as in or out: an opt-out in it still holds.
+    func testAnOptOutSavedBeforeOptedInExistedStillHolds() async throws {
+        let server = SlowServer(delayMillis: 0)
+        let e = try makeEngine(CountingStorage(state: #"{"anonymousId": "a", "optedOut": true}"#), transport: server)
+        XCTAssertFalse(e.start())
+        _ = e.track("while_out")
+        await e.flush()
+        XCTAssertEqual(server.events.map(\.name), [])
+    }
+
     func testAnUnreadableStoreStartsAfreshAndSaysSo() throws {
         let log = KeptLog()
         let broken = try makeEngine(CountingStorage(state: #"{"anonymousId": "a", "sessionId": [tru"#), log: log)

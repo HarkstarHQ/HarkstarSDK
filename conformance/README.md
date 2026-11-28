@@ -51,7 +51,9 @@ It answers `POST /v1/ingest` as a scenario scripts it, or — when unscripted �
 would, counting duplicates by `message_id`. Every request is checked against the contract, and
 anything wrong is recorded as a **violation** naming the rule: a camelCase field, a missing
 `message_id`, more than 100 events in a request, a push token on a `track`, an uncompressed body
-over 1 KB. A scenario fails if there is any violation.
+over 1 KB, an event without a `platform` or `session_id` — but for the unlink a `reset()` while
+opted out sends, a signed-out identify carrying only `library` and `push_token`. A scenario fails if
+there is any violation.
 
 Control endpoints, for a test driver:
 
@@ -78,6 +80,10 @@ With `identity_verification` on, the server accepts `user_hash` only if it is th
   "expect": { "requests": [ { "count": 1 }, { "events": [ { "event": "a" } ] }, { "same_messages_as": 1 } ] }
 }
 ```
+
+`config` takes the contract's settings (§2) by name — `flushAt`, `flushInterval`, `maxQueueSize`,
+`startOptedOut` — and a `start`, `restart` or `launch_in_background` step may override them for that
+launch, as an app update would.
 
 `responses` are used in order, one per request; `"accept"` — or running out — means answer as the
 real server would. `"drop"` closes the connection with no answer. `"fixture:name"` is a body from

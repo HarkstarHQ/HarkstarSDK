@@ -1,0 +1,89 @@
+{
+  "title": "An unlink that cannot get through stays held \u2014 across a relaunch \u2014 and is sent again, the same message, until the server has it; then nothing more is sent while opted out",
+  "server": {
+    "responses": [
+      "accept",
+      "accept",
+      "accept",
+      "drop",
+      {
+        "status": 503,
+        "body": "fixture:ingest_disabled"
+      },
+      "accept"
+    ]
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "set_push_token": "tok-1"
+    },
+    {
+      "identify": {
+        "user_id": "user_1",
+        "user_hash": "valid"
+      }
+    },
+    {
+      "opt_out": {}
+    },
+    {
+      "reset": {}
+    },
+    {
+      "expect_request_within": 5
+    },
+    {
+      "restart": {}
+    },
+    {
+      "assert_requests": 6
+    },
+    {
+      "advance": 600
+    },
+    {
+      "restart": {}
+    },
+    {
+      "advance": 15
+    },
+    {
+      "assert_requests": 6
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1
+      },
+      {
+        "count": 1
+      },
+      {
+        "count": 1
+      },
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "context": {
+              "push_token": "tok-1",
+              "session_id": "<absent>"
+            }
+          }
+        ]
+      },
+      {
+        "same_messages_as": 4
+      },
+      {
+        "same_messages_as": 4
+      }
+    ]
+  }
+}

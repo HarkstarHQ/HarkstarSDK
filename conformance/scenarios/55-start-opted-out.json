@@ -1,0 +1,86 @@
+{
+  "title": "Started opted out, nothing is sent or queued — not even the start's identify or a push token — until optIn(), which reports the device",
+  "config": {
+    "startOptedOut": true
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "set_push_token": "tok-1"
+    },
+    {
+      "identify": {
+        "user_id": "user_1"
+      }
+    },
+    {
+      "track": {
+        "event": "while_out"
+      }
+    },
+    {
+      "screen": {
+        "name": "Home"
+      }
+    },
+    {
+      "flush": {}
+    },
+    {
+      "advance": 15
+    },
+    {
+      "background": {}
+    },
+    {
+      "foreground": {}
+    },
+    {
+      "restart": {}
+    },
+    {
+      "advance": 15
+    },
+    {
+      "assert_requests": 0
+    },
+    {
+      "opt_in": {}
+    },
+    {
+      "track": {
+        "event": "after"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "user_1",
+            "context": {
+              "push_token": "tok-1"
+            }
+          }
+        ]
+      },
+      {
+        "count": 1,
+        "events": [
+          {
+            "event": "after",
+            "user_id": "user_1"
+          }
+        ]
+      }
+    ]
+  }
+}

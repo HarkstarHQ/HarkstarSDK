@@ -14,15 +14,17 @@ package struct LibraryInfo: Decodable, Equatable, Sendable {
     }
 }
 
+/// Every event carries all of it but `campaignId` and `pushToken` — except the unlink sent by a
+/// `reset()` while opted out, which carries only the library and the push token (contract §10).
 package struct EventContext: Decodable, Equatable, Sendable {
-    package var platform: String
+    package var platform: String?
     package var library: LibraryInfo
-    package var appVersion: String
-    package var osVersion: String
-    package var deviceModel: String
-    package var locale: String
-    package var timezone: String
-    package var sessionId: String
+    package var appVersion: String?
+    package var osVersion: String?
+    package var deviceModel: String?
+    package var locale: String?
+    package var timezone: String?
+    package var sessionId: String?
     package var campaignId: String?
     package var pushToken: String?
 
@@ -76,17 +78,31 @@ package struct State: Decodable, Equatable, Sendable {
     package var pushToken: String?
     package var campaignId: String?
     package var backgroundAt: Int64?
+    /// The person's choice, once made: out (`optedOut`) or in (`optedIn`). Neither, and
+    /// `startOptedOut` decides.
     package var optedOut: Bool = false
+    package var optedIn: Bool = false
     package var recentOpens: [String] = []
     /// Events that start a request of their own: none before them goes in it (contract §9).
     package var requestStarts: [String] = []
+    /// A signed-in identify has been queued since the last `reset()`: the server may have this device
+    /// linked to someone, so a `reset()` while opted out has someone to unlink (contract §10).
+    package var linked: Bool = false
+    /// The unlink a `reset()` while opted out sends — the one thing sent while opted out — until the
+    /// server confirms it or `optIn()` supersedes it. Kept here, not in the queue, which opted out is
+    /// always empty.
+    package var pendingUnlink: Queued?
+    /// The message id of a sign-out's identify queued from a device the server may have as the leaving
+    /// person's: if `optOut()` discards it undelivered, an unlink is held in its place.
+    package var queuedSignOut: String?
 
     package init(anonymousId: String) {
         self.anonymousId = anonymousId
     }
 
     enum CodingKeys: String, CodingKey {
-        case anonymousId, sessionId, userId, userHash, pushToken, campaignId, backgroundAt, optedOut, recentOpens, requestStarts
+        case anonymousId, sessionId, userId, userHash, pushToken, campaignId, backgroundAt, optedOut, optedIn, recentOpens, requestStarts
+        case linked, pendingUnlink, queuedSignOut
     }
 
     // Absent fields take their defaults, so a store written by an older version still reads.
@@ -100,8 +116,12 @@ package struct State: Decodable, Equatable, Sendable {
         campaignId = try c.decodeIfPresent(String.self, forKey: .campaignId)
         backgroundAt = try c.decodeIfPresent(Int64.self, forKey: .backgroundAt)
         optedOut = try c.decodeIfPresent(Bool.self, forKey: .optedOut) ?? false
+        optedIn = try c.decodeIfPresent(Bool.self, forKey: .optedIn) ?? false
         recentOpens = try c.decodeIfPresent([String].self, forKey: .recentOpens) ?? []
         requestStarts = try c.decodeIfPresent([String].self, forKey: .requestStarts) ?? []
+        linked = try c.decodeIfPresent(Bool.self, forKey: .linked) ?? false
+        pendingUnlink = try c.decodeIfPresent(Queued.self, forKey: .pendingUnlink)
+        queuedSignOut = try c.decodeIfPresent(String.self, forKey: .queuedSignOut)
     }
 }
 
@@ -130,14 +150,14 @@ extension LibraryInfo: JSONRepresentable {
 extension EventContext: JSONRepresentable {
     package var json: JSONValue {
         fields([
-            ("platform", .string(platform)),
+            ("platform", text(platform)),
             ("library", library.json),
-            ("app_version", .string(appVersion)),
-            ("os_version", .string(osVersion)),
-            ("device_model", .string(deviceModel)),
-            ("locale", .string(locale)),
-            ("timezone", .string(timezone)),
-            ("session_id", .string(sessionId)),
+            ("app_version", text(appVersion)),
+            ("os_version", text(osVersion)),
+            ("device_model", text(deviceModel)),
+            ("locale", text(locale)),
+            ("timezone", text(timezone)),
+            ("session_id", text(sessionId)),
             ("campaign_id", text(campaignId)),
             ("push_token", text(pushToken)),
         ])
@@ -180,8 +200,12 @@ extension State: JSONRepresentable {
             ("campaignId", text(campaignId)),
             ("backgroundAt", backgroundAt.map(JSONValue.int)),
             ("optedOut", .bool(optedOut)),
+            ("optedIn", .bool(optedIn)),
             ("recentOpens", .array(recentOpens.map(JSONValue.string))),
             ("requestStarts", .array(requestStarts.map(JSONValue.string))),
+            ("linked", .bool(linked)),
+            ("pendingUnlink", pendingUnlink?.json),
+            ("queuedSignOut", text(queuedSignOut)),
         ])
     }
 }
@@ -203,9 +227,9 @@ extension EventContext {
     init?(json: Any?) {
         guard let o = json as? [String: Any], let library = LibraryInfo(json: o["library"]),
               let platform = o["platform"] as? String, let sessionId = o["session_id"] as? String else { return nil }
-        self.init(platform: platform, library: library, appVersion: o["app_version"] as? String ?? "",
-                  osVersion: o["os_version"] as? String ?? "", deviceModel: o["device_model"] as? String ?? "",
-                  locale: o["locale"] as? String ?? "", timezone: o["timezone"] as? String ?? "", sessionId: sessionId,
+        self.init(platform: platform, library: library, appVersion: o["app_version"] as? String,
+                  osVersion: o["os_version"] as? String, deviceModel: o["device_model"] as? String,
+                  locale: o["locale"] as? String, timezone: o["timezone"] as? String, sessionId: sessionId,
                   campaignId: o["campaign_id"] as? String, pushToken: o["push_token"] as? String)
     }
 }

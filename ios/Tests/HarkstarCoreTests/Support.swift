@@ -113,9 +113,10 @@ struct FixedRandomness: Randomness {
 }
 
 func makeEngine(_ storage: Storage, transport: Transport = Offline(), log: Log = KeptLog(),
-                flushAt: Int = .max) throws -> Engine {
+                flushAt: Int = .max, startOptedOut: Bool = false) throws -> Engine {
     try Engine(
-        config: Configuration(apiKey: "pk_live_test", endpoint: "http://unused", flushAt: flushAt),
+        config: Configuration(apiKey: "pk_live_test", endpoint: "http://unused", flushAt: flushAt,
+                              startOptedOut: startOptedOut),
         device: FixedDevice(platform: "ios", appVersion: "3.1.0", osVersion: "18.1", model: "iPhone16,2",
                             locale: "en-US", timezone: "Asia/Dhaka"),
         library: LibraryInfo(name: "harkstar-ios", version: "0.0.0-test"),

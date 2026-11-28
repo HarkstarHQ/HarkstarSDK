@@ -42,6 +42,7 @@ internal class HarkstarInitProvider : ContentProvider() {
                 maxQueueSize = meta.int("MAX_QUEUE_SIZE", 10_000),
                 requestTimeout = meta.int("REQUEST_TIMEOUT", 30),
                 debug = meta.bool("DEBUG"),
+                startOptedOut = meta.bool("START_OPTED_OUT"),
             )
         } catch (e: SecretKeyException) {
             Log.e(TAG, e.message ?: "a secret key cannot be used in an app")

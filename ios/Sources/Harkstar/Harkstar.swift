@@ -94,9 +94,16 @@ public final class Harkstar: NSObject {
     /// `FirebaseApp.configure()` — before it returns, so a tap that launched the app is noticed. Times
     /// are in seconds.
     ///
+    /// - Parameter startOptedOut: for consent first: until the person chooses — `optIn()` or
+    ///   `optOut()` — the library behaves as opted out, and sends and queues nothing, not even the
+    ///   device's details at start. Their choice is saved and wins over this setting at every later
+    ///   launch.
     /// - Parameter autoNotifications: on by default: the library notices taps and shows notifications
     ///   in the foreground itself, passing everything on to the app's own notification delegate. Off,
     ///   the app's delegate calls `presentationOptions(for:)` and `handleNotificationResponse(_:)`.
+    ///
+    /// Nothing is sent before `application(_:didFinishLaunchingWithOptions:)` returns, so an
+    /// `optOut()` called there, after this, is heard before anything goes.
     ///
     /// A secret key (`sk_…`) is refused — anyone can read a key out of an app — and stops a debug
     /// build there and then, so it is found before it ships.
@@ -108,6 +115,7 @@ public final class Harkstar: NSObject {
         maxQueueSize: Int = 10000,
         requestTimeout: Int = 30,
         debug: Bool = false,
+        startOptedOut: Bool = false,
         autoNotifications: Bool = true
     ) {
         let config = Configuration(
@@ -116,7 +124,8 @@ public final class Harkstar: NSObject {
             flushAt: min(max(1, flushAt), 10000),
             flushIntervalSeconds: min(max(1, flushInterval), 86400),
             maxQueueSize: min(max(1, maxQueueSize), 1_000_000),
-            requestTimeoutSeconds: min(max(1, requestTimeout), 600)
+            requestTimeoutSeconds: min(max(1, requestTimeout), 600),
+            startOptedOut: startOptedOut
         )
         if config.apiKey.hasPrefix("sk_") {
             let message = SecretKeyError().description
@@ -166,7 +175,10 @@ public final class Harkstar: NSObject {
         runtime.submit { _ in true }
     }
 
-    /// Stops all sending and discards what is queued, remembered across launches — for consent.
+    /// Stops all sending and discards what is queued, remembered across launches — for consent. To send
+    /// nothing before the person has chosen, start with `startOptedOut` rather than calling this. One
+    /// exception: a `reset()` while opted out sends one message carrying only the push token, so the
+    /// person signing out stops getting notifications on this device.
     @objc public static func optOut() {
         runtime.submit {
             $0.optOut()
@@ -174,7 +186,8 @@ public final class Harkstar: NSObject {
         }
     }
 
-    /// Resumes sending, and reports the device again so its notifications work.
+    /// Resumes sending, and reports the device again — signed in or out, as the app last left it — so
+    /// its notifications work. Remembered across launches, over `startOptedOut`.
     @objc public static func optIn() {
         let at = SystemClock().nowMillis()
         runtime.submit { $0.optIn(at: at) }
@@ -258,6 +271,12 @@ final class Runtime: @unchecked Sendable {
     private var waiting: [@Sendable (Engine) -> Bool] = []
     private var warnedWaiting = false
     private var ticker: DispatchSourceTimer?
+    /// On `queue`: no flush starts until launch has finished — the turn of the main run loop after
+    /// `initialize` — and one asked for meanwhile waits for then. Calls the app makes in the rest of
+    /// didFinishLaunching are queued behind the start; without this, the start's flush could take its
+    /// identify to the network before an `optOut()` made just after `initialize` was heard.
+    private var holdingFlushes = true
+    private var heldFlush = false
     private var _log = AppleLog(verbose: false)
     /// Read on the main thread and the queue alike, so behind the lock.
     private var log: AppleLog {
@@ -337,6 +356,9 @@ final class Runtime: @unchecked Sendable {
         let inBackground = UIApplication.shared.applicationState == .background
         let device = AppleDevice.current()
         queue.async { self.startEngine(config, device, log, inBackground: inBackground) }
+        // The next turn of the main run loop: didFinishLaunching has returned, and every call it made
+        // after initialize is on the queue, ahead of this.
+        DispatchQueue.main.async { self.queue.async { self.releaseFlushes() } }
 
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { [unowned self] _ in
@@ -390,11 +412,15 @@ final class Runtime: @unchecked Sendable {
                 log: log
             )
             self.engine = engine
-            flushIf(engine.start(inBackground: inBackground), engine)
-            // Calls made before starting, in the order made, ahead of every call after.
+            var flush = engine.start(inBackground: inBackground)
+            // Calls made before starting, in the order made, ahead of every call after — and all of
+            // them applied before anything is flushed, so an `optOut()` that was waiting stops the
+            // start's identify (the retried start after a "locked" store runs once the flush hold is
+            // already released).
             let pending = waiting
             waiting = []
-            for call in pending { flushIf(call(engine), engine) }
+            for call in pending where call(engine) { flush = true }
+            flushIf(flush, engine)
             startTicker(engine)
         } catch is StorageUnavailable {
             DispatchQueue.main.async { MainActor.assumeIsolated { self.storeLocked() } }
@@ -490,8 +516,24 @@ final class Runtime: @unchecked Sendable {
         flushIf(call(engine), engine)
     }
 
+    /// On `queue`.
     private func flushIf(_ due: Bool, _ engine: Engine) {
-        if due { Task.detached(priority: .utility) { await engine.flush() } }
+        guard due else { return }
+        if holdingFlushes {
+            heldFlush = true
+            return
+        }
+        Task.detached(priority: .utility) { await engine.flush() }
+    }
+
+    /// On `queue`: launch has finished, and a flush held until now starts — finding nothing to send if
+    /// the app opted out meanwhile.
+    private func releaseFlushes() {
+        holdingFlushes = false
+        if heldFlush, let engine {
+            heldFlush = false
+            flushIf(true, engine)
+        }
     }
 
     // — lifecycle —

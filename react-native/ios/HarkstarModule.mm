@@ -83,7 +83,8 @@ RCT_EXPORT_MODULE(Harkstar)
                    flushInterval:[self integer:settings[@"FlushInterval"] or:10]
                     maxQueueSize:[self integer:settings[@"MaxQueueSize"] or:10000]
                   requestTimeout:[self integer:settings[@"RequestTimeout"] or:30]
-                           debug:[settings[@"Debug"] respondsToSelector:@selector(boolValue)] && [settings[@"Debug"] boolValue]
+                           debug:[self flag:settings[@"Debug"]]
+                   startOptedOut:[self flag:settings[@"StartOptedOut"]]
                autoNotifications:YES];
   // In React Native the app's router takes the link: the library never opens it itself.
   Harkstar.onDeeplink = ^(NSURL *url) {
@@ -94,6 +95,11 @@ RCT_EXPORT_MODULE(Harkstar)
 + (NSInteger)integer:(id)value or:(NSInteger)fallback
 {
   return [value respondsToSelector:@selector(integerValue)] ? [value integerValue] : fallback;
+}
+
++ (BOOL)flag:(id)value
+{
+  return [value respondsToSelector:@selector(boolValue)] && [value boolValue];
 }
 
 + (void)receive:(NSString *)url

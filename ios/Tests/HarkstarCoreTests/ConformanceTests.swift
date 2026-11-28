@@ -93,7 +93,8 @@ final class ConformanceTests: XCTestCase {
                     endpoint: endpoint,
                     flushAt: c["flushAt"] as? Int ?? 20,
                     flushIntervalSeconds: c["flushInterval"] as? Int ?? 10,
-                    maxQueueSize: c["maxQueueSize"] as? Int ?? 10000
+                    maxQueueSize: c["maxQueueSize"] as? Int ?? 10000,
+                    startOptedOut: c["startOptedOut"] as? Bool ?? false
                 ),
                 device: device,
                 library: LibraryInfo(name: "harkstar-ios", version: "0.0.0-test"),

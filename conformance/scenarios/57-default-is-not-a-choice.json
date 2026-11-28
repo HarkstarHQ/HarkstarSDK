@@ -1,0 +1,56 @@
+{
+  "title": "startOptedOut is not a choice the person made: with no choice recorded, an app that turns it off starts sending at the next launch",
+  "config": {
+    "startOptedOut": true
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "track": {
+        "event": "while_out"
+      }
+    },
+    {
+      "restart": {}
+    },
+    {
+      "assert_requests": 0
+    },
+    {
+      "restart": {
+        "startOptedOut": false
+      }
+    },
+    {
+      "track": {
+        "event": "after"
+      }
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>"
+          }
+        ]
+      },
+      {
+        "count": 1,
+        "events": [
+          {
+            "event": "after"
+          }
+        ]
+      }
+    ]
+  }
+}

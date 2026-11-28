@@ -1,0 +1,57 @@
+{
+  "title": "Started opted out, with nobody ever reported signed in, reset() sends nothing \u2014 not even when the app signed someone in while opted out: the server has no link to undo, and the push token stays on the device",
+  "config": {
+    "startOptedOut": true
+  },
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "set_push_token": "tok-1"
+    },
+    {
+      "identify": {
+        "user_id": "user_1"
+      }
+    },
+    {
+      "reset": {}
+    },
+    {
+      "advance": 15
+    },
+    {
+      "restart": {}
+    },
+    {
+      "reset": {}
+    },
+    {
+      "advance": 15
+    },
+    {
+      "assert_requests": 0
+    },
+    {
+      "opt_in": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "context": {
+              "push_token": "tok-1",
+              "session_id": "<any>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

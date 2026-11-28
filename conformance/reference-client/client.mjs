@@ -26,7 +26,7 @@ export class SecretKeyError extends Error {
 }
 
 export class ReferenceClient {
-  constructor({ apiKey, endpoint, clock, disk, device, flushAt = 20, flushInterval = 10, maxQueueSize = 10_000, requestTimeout = 30, log = () => {} }) {
+  constructor({ apiKey, endpoint, clock, disk, device, flushAt = 20, flushInterval = 10, maxQueueSize = 10_000, requestTimeout = 30, startOptedOut = false, log = () => {} }) {
     if (apiKey.startsWith("sk_")) throw new SecretKeyError()
     this.apiKey = apiKey
     this.endpoint = endpoint
@@ -37,6 +37,7 @@ export class ReferenceClient {
     this.flushIntervalMs = flushInterval * 1000
     this.maxQueueSize = maxQueueSize
     this.requestTimeoutMs = requestTimeout * 1000
+    this.startOptedOut = startOptedOut
     this.log = log
 
     this.stopped = false // a 401 or 403, until the app restarts
@@ -58,6 +59,12 @@ export class ReferenceClient {
     const d = this.disk
     d.queue ??= []
     d.anonymousId ??= randomUUID()
+    // Opted out, nothing is queued — including what an app that has just switched startOptedOut on
+    // had queued before.
+    if (this.optedOut) d.queue = []
+    // Sending, the start's identify does an unlink's work: only an app that switched startOptedOut
+    // off for people who never chose gets here with one held.
+    else d.pendingUnlink = null
     if (inBackground) {
       this.pendingStart = true
       return
@@ -73,7 +80,8 @@ export class ReferenceClient {
     if (!d.sessionId) this.newSession()
     else this.endSessionIfAway()
     d.backgroundAt = null
-    if (d.optedOut) return
+    // Opted out, an unlink still held is the one thing sent.
+    if (this.optedOut) return d.pendingUnlink ? this.flush() : undefined
     // At every start: tell the server what this device is now — signed in or out.
     this.enqueueIdentify()
     await this.flush()
@@ -175,20 +183,43 @@ export class ReferenceClient {
     await this.flush()
   }
 
+  // A signed-out identify carrying nothing but the push token and the library: it moves the token
+  // off the previous person's device on the server.
+  unlinkEvent(anonymousId, token, timestamp = new Date(this.clock.now()).toISOString()) {
+    return {
+      type: "identify",
+      message_id: randomUUID(),
+      timestamp,
+      anonymous_id: anonymousId,
+      context: { library: { name: "harkstar-reference", version: "0.0.0" }, push_token: token },
+    }
+  }
+
   // Contract §9's steps 2–4, all at once, before anything is awaited: an app that calls track()
   // just after reset() without awaiting it must not have that event sent as the person who left.
   // Step 1 is the flush that follows: their queued events keep their ids, so sending them
   // afterwards changes nothing about whose they are, and the sign-out's identify is marked to
   // start a request of its own — so whichever flush sends them, this one or one already under
   // way, they go in requests of their own.
+  //
+  // If the server may have this device linked to the person leaving, the sign-out must reach it
+  // (contract §10). Sending, its identify is remembered, so that an optOut() discarding it
+  // undelivered keeps an unlink in its place. Opted out, nothing is queued; with a push token known,
+  // an unlink is held instead — the only thing sent while opted out.
   signOut() {
     const d = this.disk
+    const linked = d.linked || d.pendingUnlink || d.queue.some((e) => e.message_id === d.queuedSignOut)
+    const out = this.optedOut
     d.userId = null
     d.userHash = null
     d.campaignId = null
     d.anonymousId = randomUUID()
     this.newSession()
-    this.startsRequest(this.enqueueIdentify())
+    const signedOut = this.enqueueIdentify()
+    this.startsRequest(signedOut)
+    d.linked = false
+    d.queuedSignOut = linked && !out ? signedOut : null
+    d.pendingUnlink = linked && out && d.pushToken ? this.unlinkEvent(d.anonymousId, d.pushToken) : null
   }
 
   // No request will hold this event together with any before it.
@@ -238,14 +269,33 @@ export class ReferenceClient {
     return data.deeplink ?? null
   }
 
+  // The person's choice is recorded — `optedOut` or `optedIn` — and wins over `startOptedOut`, which
+  // only says what to do until there is one.
+  get optedOut() {
+    const d = this.disk
+    return Boolean(d.optedOut) || (this.startOptedOut && !d.optedIn)
+  }
+
+  // A sign-out still queued, from a device the server may have as the person's, is not lost with the
+  // queue: an unlink under its anonymous id, with its token and time, is held in its place.
   optOut() {
-    this.disk.optedOut = true
-    this.disk.queue = []
+    const d = this.disk
+    const signOut = d.queue.find((e) => e.message_id === d.queuedSignOut)
+    if (signOut?.context.push_token)
+      d.pendingUnlink = this.unlinkEvent(signOut.anonymous_id, signOut.context.push_token, signOut.timestamp)
+    d.queuedSignOut = null
+    d.optedOut = true
+    d.optedIn = false
+    d.queue = []
   }
 
   async optIn() {
-    if (!this.disk.optedOut) return
+    const wasOut = this.optedOut
     this.disk.optedOut = false
+    this.disk.optedIn = true
+    // The identify sent now is under the same anonymous id, with the token: it supersedes an unlink.
+    this.disk.pendingUnlink = null
+    if (!wasOut) return
     this.enqueueIdentify()
     await this.flush()
   }
@@ -272,13 +322,16 @@ export class ReferenceClient {
   // Returns the identify's message id, if it was queued.
   enqueueIdentify(traits = {}) {
     const event = { type: "identify", traits }
-    return this.enqueue(event, { withToken: true })
+    const id = this.enqueue(event, { withToken: true })
+    // The server may now have this device linked to someone: a reset while opted out unlinks it.
+    if (id && this.disk.userId) this.disk.linked = true
+    return id
   }
 
   // Returns the event's message id, if it was queued.
   enqueue(fields, { withToken = false } = {}) {
     const d = this.disk
-    if (d.optedOut) return null
+    if (this.optedOut) return null
     this.endCampaignIfAway()
 
     // Stamped now — when the call happened — and kept with the event until it is confirmed.
@@ -313,7 +366,7 @@ export class ReferenceClient {
   /** Called by the test after moving the clock: does whatever is now due. */
   async tick() {
     const now = this.clock.now()
-    if (this.disk.queue.length === 0) return
+    if (this.optedOut ? !this.disk.pendingUnlink : this.disk.queue.length === 0) return
     if (this.retryAt && now >= this.retryAt) return this.flush()
     if (!this.retryAt && now - this.lastFlushAt >= this.flushIntervalMs) return this.flush()
   }
@@ -344,9 +397,10 @@ export class ReferenceClient {
 
   async drain() {
     const d = this.disk
+    if (this.optedOut) return this.drainUnlink()
     while (d.queue.length > 0) {
       const now = this.clock.now()
-      if (d.optedOut || this.stopped || now < this.pausedUntil || now < this.retryAt) return
+      if (this.optedOut || this.stopped || now < this.pausedUntil || now < this.retryAt) return
       this.lastFlushAt = now
 
       // Too old to send usefully: see spec/decisions.md.
@@ -370,6 +424,23 @@ export class ReferenceClient {
         return
       }
     }
+  }
+
+  // Opted out, the one thing sent is a held unlink, on its own.
+  async drainUnlink() {
+    const d = this.disk
+    const unlink = d.pendingUnlink
+    const now = this.clock.now()
+    if (!unlink || this.stopped || now < this.pausedUntil || now < this.retryAt) return
+    this.lastFlushAt = now
+    const outcome = await this.send([unlink])
+    if (outcome === "keep") return
+    if (outcome === "remove") {
+      this.retryAt = 0
+      this.attempt = 0
+    }
+    // Only if it is still the one held: a reset or optIn while it was out replaced it.
+    if (d.pendingUnlink?.message_id === unlink.message_id) d.pendingUnlink = null
   }
 
   async send(batch) {

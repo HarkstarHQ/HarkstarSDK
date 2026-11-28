@@ -36,8 +36,9 @@ let package = Package(
                 .product(name: "FirebaseInstallations", package: "firebase-ios-sdk"),
                 .product(name: "FirebaseMessaging", package: "firebase-ios-sdk"),
             ],
+            // The iOS library's privacy manifest, copied in with its sources: one manifest for both.
             resources: [
-                .process("PrivacyInfo.xcprivacy")
+                .process("native/Harkstar/PrivacyInfo.xcprivacy")
             ],
             swiftSettings: [
                 .define("HARKSTAR_ONE_MODULE")

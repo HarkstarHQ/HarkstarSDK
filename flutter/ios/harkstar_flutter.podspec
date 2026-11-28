@@ -14,7 +14,8 @@ Pod::Spec.new do |s|
   s.source_files     = 'harkstar_flutter/Sources/harkstar_flutter/**/*.swift',
                        'harkstar_flutter/Sources/harkstar_flutter_launch/**/*.{h,m}'
   s.public_header_files = 'harkstar_flutter/Sources/harkstar_flutter_launch/include/*.h'
-  s.resource_bundles = { 'harkstar_flutter_privacy' => ['harkstar_flutter/Sources/harkstar_flutter/PrivacyInfo.xcprivacy'] }
+  # The iOS library's privacy manifest, copied in with its sources: one manifest for both.
+  s.resource_bundles = { 'harkstar_flutter_privacy' => ['harkstar_flutter/Sources/harkstar_flutter/native/Harkstar/PrivacyInfo.xcprivacy'] }
   s.dependency 'Flutter'
   # A wide range, so the app's own Firebase — FlutterFire's, which pins one version — is the one
   # used, never a second copy (ADR-0028).

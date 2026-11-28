@@ -69,8 +69,8 @@ class EngineTest {
         }
     }
 
-    private fun engine(transport: Transport, storage: Storage = Memory(), log: Log = Logged()) = Engine(
-        config = Configuration(apiKey = "pk_live_test", endpoint = "http://unused"),
+    private fun engine(transport: Transport, storage: Storage = Memory(), log: Log = Logged(), startOptedOut: Boolean = false) = Engine(
+        config = Configuration(apiKey = "pk_live_test", endpoint = "http://unused", startOptedOut = startOptedOut),
         device = FixedDevice("android", "1.0.0", "14", "Pixel 8", "en-US", "Asia/Dhaka"),
         library = "harkstar-android" to "0.0.0-test",
         transport = transport,
@@ -226,6 +226,49 @@ class EngineTest {
         assertEquals(listOf("offline_0", "offline_1", "offline_2"), server.events.map { it.name })
         // Once, not once per event. (The state cannot be saved, so the queue is not written either.)
         assertEquals(1, log.warnings.count { "could not save" in it }, log.warnings.toString())
+    }
+
+    /**
+     * An app that switches startOptedOut on in an update, for someone who never chose: what the last
+     * version queued is discarded unsent, and nothing new is queued, until optIn.
+     */
+    @Test
+    fun switchingStartOptedOutOnDiscardsWhatWasQueued() = runBlocking {
+        val disk = Memory()
+        val offline = object : Transport {
+            override suspend fun post(url: String, apiKey: String, body: ByteArray, gzip: Boolean, timeoutMillis: Long) =
+                Answer(null, null, null)
+        }
+        engine(offline, disk).apply {
+            start()
+            track("queued_offline")
+        }
+        val server = SlowServer(0)
+        engine(server, disk, startOptedOut = true).apply {
+            start()
+            track("while_out")
+            flush()
+        }
+        assertEquals(emptyList(), server.events.map { it.name })
+        engine(server, disk, startOptedOut = true).apply {
+            start()
+            optIn()
+            track("after")
+            flush()
+        }
+        assertEquals(listOf("identify", "after"), server.events.map { it.name })
+    }
+
+    /** A store saved before choices were recorded as in or out: an opt-out in it still holds. */
+    @Test
+    fun anOptOutSavedBeforeOptedInExistedStillHolds() = runBlocking {
+        val server = SlowServer(0)
+        engine(server, Memory("{\"anonymousId\": \"a\", \"optedOut\": true}")).apply {
+            start()
+            track("while_out")
+            flush()
+        }
+        assertEquals(emptyList(), server.events.map { it.name })
     }
 
     @Test

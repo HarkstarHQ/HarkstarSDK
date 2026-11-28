@@ -58,10 +58,33 @@ public final class HarkstarFlutterPlugin: NSObject, FlutterPlugin, FlutterStream
             maxQueueSize: integer(settings?["MaxQueueSize"], or: 10000),
             requestTimeout: integer(settings?["RequestTimeout"], or: 30),
             debug: (settings?["Debug"] as? Bool) ?? false,
+            startOptedOut: startOptedOut(settings?["StartOptedOut"]),
             autoNotifications: true
         )
         // In Flutter the app's router takes the link: the library never opens it itself.
         Harkstar.onDeeplink = { url in Deeplinks.receive(url.absoluteString) }
+    }
+
+    /// A consent setting read wrongly must not mean "send": `<true/>` is the documented form, the
+    /// strings React Native's reader accepts are taken too, and anything else unreadable starts opted
+    /// out, with a warning — the way Android warns on a value it cannot read.
+    private static func startOptedOut(_ value: Any?) -> Bool {
+        switch value {
+        case nil:
+            return false
+        case let flag as Bool:
+            return flag
+        case let text as String:
+            switch text.lowercased() {
+            case "true", "yes", "1": return true
+            case "false", "no", "0": return false
+            default: break
+            }
+        default:
+            break
+        }
+        NSLog("[Harkstar] StartOptedOut in Info.plist is not a boolean; starting opted out")
+        return true
     }
 
     private static func integer(_ value: Any?, or fallback: Int) -> Int {

@@ -18,6 +18,11 @@ internal class Configuration(
     val flushIntervalSeconds: Int = 10,
     val maxQueueSize: Int = 10_000,
     val requestTimeoutSeconds: Int = 30,
+    /**
+     * Until the person has made a choice — [Engine.optIn] or [Engine.optOut] — behave as opted out:
+     * nothing is queued or sent, not even the start's identify (contract §10).
+     */
+    val startOptedOut: Boolean = false,
 )
 
 /** A secret key in an app can be read by anyone who unpacks it — contract §2. */
@@ -129,8 +134,12 @@ internal class Engine(
         if (config.apiKey.startsWith("sk_")) throw SecretKeyException()
         state = load() ?: State(anonymousId = ids.uuid())
         queue = QueueLog(storage, json, log).also { it.load() }
-        // Opted out, the queue is empty: a clear the last run could not save is made now.
-        if (state.optedOut && !queue.isEmpty()) queue.clear()
+        // Opted out, the queue is empty: a clear the last run could not save is made now — or what was
+        // queued before an app switched startOptedOut on, with no choice made yet.
+        if (optedOut && !queue.isEmpty()) queue.clear()
+        // Sending, nothing is held back for an unlink: the start's identify does its work. Only an app
+        // that switched startOptedOut off for people who never chose gets here with one.
+        if (!optedOut && state.pendingUnlink != null) state = state.copy(pendingUnlink = null)
         queue.commit()
         val queued = queue.ids()
         if (state.requestStarts.any { it !in queued }) {
@@ -172,18 +181,18 @@ internal class Engine(
     }
 
     private suspend fun foregroundStart() {
-        val optedOut = stateLock.withLock {
+        val sending = stateLock.withLock {
             pendingStart = false
             // The 30-minute rule holds across the app being killed: a cold start after a long
             // absence is a new session, and the campaign that brought the person in is over.
             state = if (state.sessionId == null) state.copy(sessionId = ids.uuid()) else endSessionIfAway(state)
             state = state.copy(backgroundAt = null)
-            if (!state.optedOut) enqueueIdentify(at = clock.nowMillis())
+            if (!optedOut) enqueueIdentify(at = clock.nowMillis())
             persist()
-            state.optedOut
+            !optedOut || state.pendingUnlink != null
         }
         // At every start, the server hears what this device is now — signed in or out.
-        if (!optedOut) flush()
+        if (sending) flush()
     }
 
     suspend fun background() {
@@ -303,6 +312,22 @@ internal class Engine(
     }
 
     /**
+     * A signed-out identify under [anonymousId] that carries nothing but [token] and the library — no
+     * traits, no platform or other device details, no session. It moves the token off the previous
+     * person's device on the server (contract §10).
+     */
+    private fun unlinkEvent(at: Long, anonymousId: String, token: String): Queued = Queued(
+        at,
+        Event(
+            type = "identify",
+            message_id = ids.uuid(),
+            timestamp = isoTimestamp(at),
+            anonymous_id = anonymousId,
+            context = Context(library = LibraryInfo(library.first, library.second), push_token = token),
+        ),
+    )
+
+    /**
      * Contract §9's steps 2–4, with [stateLock] held, all at once: nothing here waits for anything, so
      * a call made just after `reset()` sees the person gone — even while step 1, sending what they
      * did, is still waiting on the network.
@@ -311,8 +336,17 @@ internal class Engine(
      * their ids, so when they are sent makes no difference to whose they are; and the sign-out's
      * identify is marked to start a request of its own, so that whichever flush sends them — this
      * one, or one already under way — sends them in requests of their own (§9).
+     *
+     * If the server may have this device linked to the person leaving, the sign-out must reach it
+     * (contract §10). Sending, its identify is remembered, so that an `optOut()` discarding it before
+     * it is delivered keeps an unlink in its place. Opted out, nothing is queued; with a push token
+     * known, an unlink is held instead — the only thing sent while opted out.
      */
     private fun signOut(at: Long) {
+        val linked = state.linked || state.pendingUnlink != null ||
+            state.queuedSignOut?.let { it in queue.ids() } == true
+        val token = state.pushToken
+        val out = optedOut
         state = state.copy(
             userId = null,
             userHash = null,
@@ -320,7 +354,13 @@ internal class Engine(
             anonymousId = ids.uuid(),
             sessionId = ids.uuid(),
         )
-        startsRequest(enqueueIdentify(at = at))
+        val signedOut = enqueueIdentify(at = at)
+        startsRequest(signedOut)
+        state = state.copy(
+            linked = false,
+            queuedSignOut = if (linked && !out) signedOut else null,
+            pendingUnlink = if (linked && out && token != null) unlinkEvent(at, state.anonymousId, token) else null,
+        )
     }
 
     /** With [stateLock] held: no request will hold this event together with any before it. */
@@ -390,21 +430,51 @@ internal class Engine(
     /** Whether an open with this FCM message id has already been counted — so it is acted on once. */
     suspend fun alreadyOpened(messageId: String): Boolean = stateLock.withLock { messageId in state.recentOpens }
 
+    /**
+     * Whether nothing is sent: the person's recorded choice, or — until they have made one —
+     * [Configuration.startOptedOut]. The default is never saved as a choice, so an app that switches
+     * it off later starts sending for everyone who never chose (contract §10).
+     */
+    private val optedOut: Boolean
+        get() = state.optedOut || (config.startOptedOut && !state.optedIn)
+
+    /**
+     * A sign-out still queued — its identify not yet delivered, from a device the server may have as
+     * the person's — is not lost with the queue: an unlink under its anonymous id, with its token and
+     * time, is held in its place (contract §10).
+     */
     suspend fun optOut() {
         stateLock.withLock {
-            state = state.copy(optedOut = true)
+            val signOut = state.queuedSignOut?.let { id -> queue.items().find { it.event.message_id == id } }
+            val token = signOut?.event?.context?.push_token
+            state = state.copy(
+                optedOut = true,
+                optedIn = false,
+                queuedSignOut = null,
+                pendingUnlink = if (signOut != null && token != null) {
+                    unlinkEvent(signOut.at, signOut.event.anonymous_id, token)
+                } else {
+                    state.pendingUnlink
+                },
+            )
             queue.clear()
             persist()
         }
     }
 
+    /**
+     * Records the choice even when sending already — so a later startOptedOut leaves this person in —
+     * and, if it was opted out, sends the identify a start would (contract §10).
+     */
     suspend fun optIn(at: Long = clock.nowMillis()) {
         val resumed = stateLock.withLock {
-            if (!state.optedOut) return@withLock false
-            state = state.copy(optedOut = false)
-            enqueueIdentify(at = at)
+            val wasOut = optedOut
+            // The identify sent now is under the same anonymous id, with the token: an unlink still
+            // held is superseded by it.
+            state = state.copy(optedOut = false, optedIn = true, pendingUnlink = null)
+            if (wasOut) enqueueIdentify(at = at)
             persist()
-            true
+            wasOut
         }
         if (resumed) flush()
     }
@@ -416,8 +486,11 @@ internal class Engine(
     // — the queue: contract §5 —
 
     /** Called with [stateLock] held. Returns the identify's message id, if it was queued. */
-    private fun enqueueIdentify(traits: JsonObject? = null, at: Long): String? =
-        enqueue("identify", null, traits = traits?.takeIf { it.isNotEmpty() }, withToken = true, at = at)
+    private fun enqueueIdentify(traits: JsonObject? = null, at: Long): String? {
+        val id = enqueue("identify", null, traits = traits?.takeIf { it.isNotEmpty() }, withToken = true, at = at)
+        if (id != null && state.userId != null && !state.linked) state = state.copy(linked = true)
+        return id
+    }
 
     /** Called with [stateLock] held. Returns the event's message id, if it was queued. */
     private fun enqueue(
@@ -428,7 +501,7 @@ internal class Engine(
         withToken: Boolean = false,
         at: Long,
     ): String? {
-        if (state.optedOut) return null
+        if (optedOut) return null
         endCampaignIfAway(at)
         val s = state
         val sessionId = s.sessionId ?: ids.uuid().also { state = state.copy(sessionId = it) }
@@ -506,7 +579,7 @@ internal class Engine(
         val now = clock.nowMillis()
         val due = stateLock.withLock {
             when {
-                queue.isEmpty() -> false
+                (if (optedOut) state.pendingUnlink == null else queue.isEmpty()) -> false
                 retryAt != 0L -> now >= retryAt
                 else -> now - lastFlushAt >= config.flushIntervalSeconds * 1000L
             }
@@ -524,9 +597,14 @@ internal class Engine(
         while (true) {
             val batch = stateLock.withLock {
                 val now = clock.nowMillis()
-                if (queue.isEmpty() || state.optedOut || stopped || now < pausedUntil || now < retryAt) {
-                    return@withLock null
+                if (stopped || now < pausedUntil || now < retryAt) return@withLock null
+                // Opted out, the one thing sent is an unlink, on its own (contract §10).
+                if (optedOut) {
+                    val unlink = state.pendingUnlink ?: return@withLock null
+                    lastFlushAt = now
+                    return@withLock listOf(unlink)
                 }
+                if (queue.isEmpty()) return@withLock null
                 lastFlushAt = now
                 // Too old to send usefully: see spec/decisions.md.
                 val (fresh, stale) = queue.items().partition { now - it.at <= MAX_AGE_MS }
@@ -540,9 +618,15 @@ internal class Engine(
                 // Removed by message_id, not by position: while the request was out the queue may
                 // have changed — a full queue drops its oldest, which may be the very events sent.
                 val sent = batch.map { it.event.message_id }.toSet()
+                // Only if it is still the one held: a reset or optIn while it was out replaced it.
+                fun removeUnlink() {
+                    if (state.pendingUnlink?.event?.message_id in sent) state = state.copy(pendingUnlink = null)
+                    if (state.queuedSignOut in sent) state = state.copy(queuedSignOut = null)
+                }
                 when (outcome) {
                     Outcome.REMOVE -> {
                         queue.remove(sent)
+                        removeUnlink()
                         retryAt = 0
                         attempt = 0
                         batchLimit = MAX_PER_REQUEST
@@ -552,6 +636,7 @@ internal class Engine(
                         if (batch.size == 1) {
                             log.warn("dropped ${batch[0].event.event ?: batch[0].event.type}: the server refused it as too large")
                             queue.remove(sent)
+                            removeUnlink()
                         } else {
                             batchLimit = max(1, floor(batch.size / 2.0).toInt())
                         }

@@ -46,6 +46,7 @@ as a dependency with a wide version range, so the app's own copy is the one used
 | `maxQueueSize` | no | 10,000 events |
 | `requestTimeout` | no | 30 seconds |
 | `debug` | no | off — when on, the library logs what it sends and every rejection |
+| `startOptedOut` | no | off — when on, the library is opted out until the person chooses; see §10 |
 
 A library **must** refuse to start with a key that begins `sk_`: a secret key in an app can be read
 by anyone who unpacks it. The error says to create a publishable key under **API keys** in the
@@ -69,7 +70,7 @@ Names follow each platform's conventions; the behaviour is the same everywhere.
 | `installationIdRegistered(id)` | Firebase has registered the app by its installation id, and this is the id: for an app that registers with Firebase by its installation id and does the registering itself. Reported even when unchanged, once a process (§9). |
 | `handleNotificationOpened(data, messageId)` | Called when a notification is tapped, with its FCM data map and FCM message id. The library notices taps itself; an app with its own Firebase handling calls this. See §8. |
 | `flush()` | Sends what is queued now. |
-| `optOut()` / `optIn()` | Stops and resumes all sending, for consent. See §10. |
+| `optOut()` / `optIn()` | Stops and resumes all sending, for consent — but for the one message a `reset()` while opted out sends to unlink the device. See §10. |
 | `onDeeplink` | A handler the app may set, given a tapped notification's deeplink to route itself. See §8. |
 | `showForegroundNotifications` | Whether a notification arriving while the app is open is shown; on by default, settable at any time. See §8. |
 
@@ -134,7 +135,8 @@ signed in, even if it leaves the device afterwards.
 
 ### 4.3 Context
 
-Every event carries the same context, gathered by the library:
+Every event carries the same context, gathered by the library — except the unlink a `reset()` while
+opted out sends, which carries only `library` and `push_token` (§10):
 
 | Key | Example | Notes |
 |---|---|---|
@@ -389,7 +391,8 @@ reported it last**, by the event's time. So:
 
   Step 4 is what stops the previous person's notifications reaching this phone: the token moves to
   the new, unlinked device. Without it, they keep arriving. And the new id is what makes it work —
-  a signed-out report for a device that still belongs to someone is ignored.
+  a signed-out report for a device that still belongs to someone is ignored. Opted out, step 1 has
+  nothing to send and step 4 is the unlink of §10.
 
 Notifications go only to devices linked to a person. A device nobody has signed in on receives
 none — including campaigns sent to everyone.
@@ -410,6 +413,46 @@ none — including campaigns sent to everyone.
 - `optOut()` stops all sending, discards the queue, and persists the choice across launches.
   `optIn()` resumes, and sends the identify a start would, so the device's push registration is
   current again.
+- **Opted out** means nothing is queued and nothing is sent: no event, no identify at start, no push
+  token — with the one exception below. Calls still change the device's state — `identify` stores
+  the user, a new token is stored, and `reset()` clears the user and hash and makes a new anonymous
+  id and session (§9) — so the identify `optIn()` sends describes the device as the app last left it.
+- **The one exception: a sign-out while opted out sends one unlink.** The server may still have the
+  device linked to the person signing out, and goes on sending them notifications on a phone someone
+  else may now use, until it hears otherwise. So, if the library has sent — queued for sending — a
+  signed-in identify since the last sign-out, and knows a push token (or the installation id it
+  registers by), a sign-out while opted out — `reset()`, or `identify` with someone else's id, which
+  signs the first person out the same way (§7) — sends a **signed-out identify under the new
+  `anonymous_id`** carrying
+  nothing but `context.push_token` and `context.library`: no traits, no `user_id` or `user_hash`,
+  no platform, app version, OS version, model, locale, timezone or session. It moves
+  the token off the previous person's device (§9). With no token known, or nobody ever reported
+  signed in — a device started with `startOptedOut` where the app signed someone in only while opted
+  out — it sends nothing: the server has no link to undo.
+  - It is held in the store until the server confirms it, and retried as any request is (§5),
+    across launches; it is the only thing sent while opted out, on its own, and it is not subject
+    to the 7-day rule — the server dates a report that old by when it arrived, which still moves
+    the token.
+  - At most one is held: a further sign-out replaces it with one under the newest anonymous id.
+    `optOut()` again does not discard it. An `identify` with the same id as the signed-in person's
+    is no sign-out, and sends nothing.
+  - `optIn()` drops one still held: its identify, under the same anonymous id and with the push
+    token, does the unlinking, and more. The person signed in while opted out is reported by it.
+  - **A sign-out made while sending survives an `optOut()`.** If `optOut()` discards the queue while
+    a sign-out's identify from such a device is still in it, undelivered, the library holds an unlink
+    in its place: under that identify's anonymous id, with its push token and time. A sign-out
+    already delivered leaves nothing to send.
+- **`startOptedOut`**, for consent first: with no choice recorded, the library behaves as opted out
+  from the first moment — before anything is queued or sent at the first start. The person's choice
+  is recorded as made: `optIn()` records in, even when the library was already sending, and
+  `optOut()` records out. A recorded choice wins over the setting at every later launch; the
+  setting itself is never recorded as a choice, so an app that turns it off later starts sending
+  for people who never chose. Opted out by the setting, a queue left from before is discarded.
+- **Nothing is sent before the app could have decided.** A native library sends nothing while the
+  app's launch is still running — on iOS, until `didFinishLaunching` has returned — so an `optOut()`
+  made just after starting is heard first. The React Native and Flutter libraries start natively,
+  before any JavaScript or Dart runs, which can call `optOut()` only after the start's identify has
+  gone: there, `startOptedOut` is the way to send nothing before the person has chosen.
 - The library collects only the context in §4.3. No advertising identifiers, no location.
 - Anonymous ids are random per install and kept private: a `track` with no `user_id` is attributed
   by the device's anonymous id.

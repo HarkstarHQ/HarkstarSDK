@@ -116,6 +116,7 @@ class ConformanceTest {
                     flushAt = c["flushAt"]?.jsonPrimitive?.int ?: 20,
                     flushIntervalSeconds = c["flushInterval"]?.jsonPrimitive?.int ?: 10,
                     maxQueueSize = c["maxQueueSize"]?.jsonPrimitive?.int ?: 10_000,
+                    startOptedOut = c["startOptedOut"]?.jsonPrimitive?.booleanOrNull ?: false,
                 ),
                 device = device,
                 library = "harkstar-android" to "0.0.0-test",

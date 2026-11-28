@@ -150,6 +150,9 @@ public object Harkstar {
     /**
      * Starts the library. Call once, in `Application.onCreate`. Times are in seconds.
      *
+     * @param startOptedOut for consent first: until the person chooses — [optIn] or [optOut] — the
+     *   library behaves as opted out, and sends and queues nothing, not even the device's details at
+     *   start. Their choice is saved and wins over this setting at every later launch.
      * @throws SecretKeyException for a secret key (`sk_…`): anyone can read a key out of an app.
      */
     @JvmStatic
@@ -163,6 +166,7 @@ public object Harkstar {
         maxQueueSize: Int = 10_000,
         requestTimeout: Int = 30,
         debug: Boolean = false,
+        startOptedOut: Boolean = false,
     ) {
         if (apiKey.trim().startsWith("sk_")) throw SecretKeyException()
         val application = context.applicationContext as Application
@@ -182,6 +186,7 @@ public object Harkstar {
             flushIntervalSeconds = flushInterval.coerceAtLeast(1),
             maxQueueSize = maxQueueSize.coerceAtLeast(1),
             requestTimeoutSeconds = requestTimeout.coerceAtLeast(1),
+            startOptedOut = startOptedOut,
         )
         scope.launch {
             val created = try {
@@ -371,12 +376,21 @@ public object Harkstar {
         submit { flush() }
     }
 
-    /** Stops all sending and discards what is queued, until [optIn]. Remembered across launches. */
+    /**
+     * Stops all sending and discards what is queued, until [optIn]. Remembered across launches. To
+     * send nothing before the person has chosen, start with `startOptedOut` rather than calling this
+     * after [initialize]. One exception: a [reset] while opted out sends one message carrying only the
+     * push token, so the person signing out stops getting notifications on this device.
+     */
     @JvmStatic
     public fun optOut() {
         submit { optOut() }
     }
 
+    /**
+     * Resumes sending, and reports the device again — signed in or out, as the app last left it —
+     * so its notifications work. Remembered across launches, over `startOptedOut`.
+     */
     @JvmStatic
     public fun optIn() {
         submit { at -> optIn(at) }

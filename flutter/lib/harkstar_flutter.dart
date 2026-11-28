@@ -50,10 +50,15 @@ abstract final class Harkstar {
   /// Sends what is queued now.
   static void flush() => _call('flush');
 
-  /// Stops recording and sending, and drops what is queued — for a person who said no.
+  /// Stops recording and sending, and drops what is queued — for a person who said no. Remembered
+  /// across launches. The native library starts before any Dart runs, so to send nothing before the
+  /// person has chosen, set `StartOptedOut` (Info.plist) and `com.harkstar.sdk.START_OPTED_OUT`
+  /// (AndroidManifest) instead. One exception: a [reset] while opted out sends one message carrying
+  /// only the push token, so the person signing out stops getting notifications on this device.
   static void optOut() => _call('optOut');
 
-  /// Records and sends again.
+  /// Records and sends again, and reports the device so its notifications work. Remembered across
+  /// launches, over `StartOptedOut`.
   static void optIn() => _call('optIn');
 
   /// Whether Harkstar's notifications show while the app is open. On by default; off — in a chat

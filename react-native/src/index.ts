@@ -55,11 +55,17 @@ export const Harkstar = {
     Native.flush();
   },
 
-  /** Stops collecting and sending, and remembers that across launches. */
+  /**
+   * Stops collecting and sending, and remembers that across launches. The native library starts
+   * before JavaScript runs, so to send nothing before the person has chosen, set the config plugin's
+   * `startOptedOut` instead. One exception: a `reset()` while opted out sends one message carrying
+   * only the push token, so the person signing out stops getting notifications on this device.
+   */
   optOut(): void {
     Native.optOut();
   },
 
+  /** Collects and sends again, and reports the device so its notifications work. Remembered across launches, over `startOptedOut`. */
   optIn(): void {
     Native.optIn();
   },

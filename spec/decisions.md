@@ -108,8 +108,56 @@ rate. The library is the only sender.
 
 **Chosen:** `optIn()` sends the identify a start would.
 
-**Why:** while opted out nothing reaches the server, including a new push token. Reporting the device
-the moment consent returns means its notifications work again without waiting for the next launch.
+**Why:** while opted out nothing reaches the server, including a new push token — but for the unlink
+a `reset()` sends (below). Reporting the device the moment consent returns means its notifications
+work again without waiting for the next launch.
+
+## Starting opted out
+
+**Chosen:** a `startOptedOut` setting, off by default. On, the library behaves as opted out until the
+person makes a choice; the choice is stored as in or out, and the setting decides only while there is
+none.
+
+**Why:** in a consent-first jurisdiction nothing may leave the device before the person agrees, and
+calling `optOut()` after starting is too late — on React Native and Flutter always, since the library
+starts before the app's code runs. The setting is not stored as a choice so that it stays the app's
+to change: an app that drops it in an update starts sending for people who never chose, and one
+that adds it stops sending for them, while a person who said yes or no keeps their answer. A recorded
+opt-in is kept even when it changed nothing, so turning the setting on later does not silence
+someone who already agreed.
+
+## Signing out while opted out
+
+**Chosen:** a sign-out while opted out — `reset()`, or `identify()` with someone else's id —
+changes the state as it always does — no user, no hash, a new anonymous id and session — and sends
+exactly one message: a signed-out identify under the new anonymous id carrying only the push token
+and the library. It is sent only if a signed-in identify has been queued since the last sign-out and
+a push token is known. It is held in the store and retried until the server confirms it; a later
+sign-out replaces it, `optOut()` leaves it, and `optIn()` drops it, since the identify `optIn()`
+sends does the same and more. And when `optOut()` discards a sign-out's identify that was queued
+while sending but not yet delivered, from such a device, the same unlink is held in its place, under
+that identify's anonymous id, with its token and time. It is the one exception to "nothing is sent
+while opted out".
+
+**Why:** a sign-out must stop the previous person's notifications on a shared phone. The server
+unlinks a device only through a signed-out identify under a **new** anonymous id carrying the push
+token — that takes the token off the previous person's device record; one under the old id, still
+linked, is ignored. Until it is sent the server keeps the device as the previous person's, and their
+campaign notifications go on arriving for whoever holds the phone now — which waiting for an
+`optIn()` that may never come would allow indefinitely. The message carries no personal data beyond
+the push token unlinking needs: no traits, no device details — not even the platform — no session,
+no events; the library's name and version are there so a bug can be traced to a release. Nothing is
+sent when nobody was ever reported signed in — a device started opted out on which the app signed
+someone in only while opted out — because the server holds no link to undo, and sending would report
+a push token from a person who never consented. A signed-in `identify` queued but never delivered still
+counts: the library cannot tell cheaply, and an unlink with nothing to unlink is harmless.
+
+The switch to someone else uses the new anonymous id §7 already gives it, and has to: the server
+ignores a signed-out report under an id still linked to someone, and the old id is linked to the
+person leaving. Under the fresh id the report moves the token, and the `optIn()` identify that later
+names the new person links that same id to them. A sign-out discarded by `optOut()` keeps its own
+anonymous id and time for the same reasons: the id is fresh, and the time is the sign-out's, after
+the leaving person's last report.
 
 ## Known limitation: two token reports dated the same instant
 

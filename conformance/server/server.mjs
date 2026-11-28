@@ -120,11 +120,19 @@ export function createFakeServer() {
         if (!CONTEXT_KEYS.includes(key)) violate(at, "§4.3 context keys", key)
       if ("push_token" in context && event.type !== "identify")
         violate(at, "§4.3 push_token", `on a ${event.type}`)
-      if (typeof context.platform !== "string" || !["ios", "android", "web"].includes(context.platform))
+      // The one event without a platform or a session: the unlink a reset() while opted out sends —
+      // a signed-out identify carrying nothing but the library and the push token (§10).
+      const unlink =
+        event.type === "identify" &&
+        event.user_id === undefined &&
+        event.traits === undefined &&
+        typeof context.push_token === "string" &&
+        Object.keys(context).every((key) => ["library", "push_token"].includes(key))
+      if (!unlink && (typeof context.platform !== "string" || !["ios", "android", "web"].includes(context.platform)))
         violate(at, "§4.3 platform", JSON.stringify(context.platform))
       if (context.timezone !== undefined && /^[+-]|^(GMT|UTC)[+-]/.test(context.timezone))
         violate(at, "§4.3 timezone", context.timezone)
-      if (typeof context.session_id !== "string" || !context.session_id)
+      if (!unlink && (typeof context.session_id !== "string" || !context.session_id))
         violate(at, "§6 session_id", "missing")
     })
   }

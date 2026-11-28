@@ -13,16 +13,20 @@ import kotlinx.serialization.json.JsonPrimitive
 @Serializable
 internal data class LibraryInfo(val name: String, val version: String)
 
+/**
+ * Every event carries all of it but `campaign_id` and `push_token` — except the unlink sent by a
+ * `reset()` while opted out, which carries only the library and the push token (contract §10).
+ */
 @Serializable
 internal data class Context(
-    val platform: String,
+    val platform: String? = null,
     val library: LibraryInfo,
-    val app_version: String,
-    val os_version: String,
-    val device_model: String,
-    val locale: String,
-    val timezone: String,
-    val session_id: String,
+    val app_version: String? = null,
+    val os_version: String? = null,
+    val device_model: String? = null,
+    val locale: String? = null,
+    val timezone: String? = null,
+    val session_id: String? = null,
     val campaign_id: String? = null,
     val push_token: String? = null,
 )
@@ -57,10 +61,28 @@ internal data class State(
     val pushToken: String? = null,
     val campaignId: String? = null,
     val backgroundAt: Long? = null,
+    /** The person's choice, once made: out (`optedOut`) or in (`optedIn`). Neither, and `startOptedOut` decides. */
     val optedOut: Boolean = false,
+    val optedIn: Boolean = false,
     val recentOpens: List<String> = emptyList(),
     /** Events that start a request of their own: none before them goes in it (contract §9). */
     val requestStarts: List<String> = emptyList(),
+    /**
+     * A signed-in identify has been queued since the last `reset()`: the server may have this device
+     * linked to someone, so a `reset()` while opted out has someone to unlink (contract §10).
+     */
+    val linked: Boolean = false,
+    /**
+     * The unlink a `reset()` while opted out sends — the one thing sent while opted out — until the
+     * server confirms it or `optIn()` supersedes it. Kept here, not in the queue, which opted out is
+     * always empty.
+     */
+    val pendingUnlink: Queued? = null,
+    /**
+     * The message id of a sign-out's identify queued from a device the server may have as the leaving
+     * person's: if `optOut()` discards it undelivered, an unlink is held in its place.
+     */
+    val queuedSignOut: String? = null,
 )
 
 /** An app's properties or traits, as JSON. */

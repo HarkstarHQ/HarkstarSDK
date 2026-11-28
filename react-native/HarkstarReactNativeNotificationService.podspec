@@ -17,4 +17,5 @@ Pod::Spec.new do |s|
   s.source       = { :git => 'https://github.com/HarkstarHQ/HarkstarSDK.git', :tag => "v#{s.version}" }
   s.source_files = 'ios/native/HarkstarNotificationService/**/*.swift'
   s.swift_version = '6.0'
+  s.resource_bundles = { 'HarkstarNotificationService_privacy' => ['ios/native/HarkstarNotificationService/PrivacyInfo.xcprivacy'] }
 end

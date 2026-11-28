@@ -1,0 +1,135 @@
+{
+  "title": "identify() with someone else's id while opted out signs the first person out as reset() does: one unlink under the new anonymous id, only the push token; the same person again sends nothing; optIn() reports the new person",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "set_push_token": "tok-1"
+    },
+    {
+      "identify": {
+        "user_id": "user_1",
+        "user_hash": "valid"
+      }
+    },
+    {
+      "opt_out": {}
+    },
+    {
+      "identify": {
+        "user_id": "user_1"
+      }
+    },
+    {
+      "assert_requests": 3
+    },
+    {
+      "identify": {
+        "user_id": "user_2",
+        "traits": {
+          "plan": "pro"
+        }
+      }
+    },
+    {
+      "track": {
+        "event": "while_out"
+      }
+    },
+    {
+      "advance": 15
+    },
+    {
+      "restart": {}
+    },
+    {
+      "advance": 15
+    },
+    {
+      "assert_requests": 4
+    },
+    {
+      "opt_in": {}
+    },
+    {
+      "flush": {}
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<capture:anon>"
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "anonymous_id": "<eq:anon>",
+            "context": {
+              "push_token": "tok-1"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "user_1",
+            "user_hash": "<any>",
+            "anonymous_id": "<eq:anon>",
+            "context": {
+              "push_token": "tok-1"
+            }
+          }
+        ]
+      },
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "<absent>",
+            "user_hash": "<absent>",
+            "traits": "<absent>",
+            "anonymous_id": "<capture:switched>",
+            "context": {
+              "push_token": "tok-1",
+              "platform": "<absent>",
+              "library": "<any>",
+              "app_version": "<absent>",
+              "os_version": "<absent>",
+              "device_model": "<absent>",
+              "locale": "<absent>",
+              "timezone": "<absent>",
+              "session_id": "<absent>",
+              "campaign_id": "<absent>"
+            }
+          }
+        ]
+      },
+      {
+        "count": 1,
+        "events": [
+          {
+            "type": "identify",
+            "user_id": "user_2",
+            "anonymous_id": "<eq:switched>",
+            "context": {
+              "push_token": "tok-1",
+              "session_id": "<any>"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
