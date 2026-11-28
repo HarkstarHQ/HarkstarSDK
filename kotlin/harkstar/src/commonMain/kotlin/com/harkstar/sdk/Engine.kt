@@ -117,6 +117,9 @@ internal class Engine(
     private var attempt = 0
     private var batchLimit = MAX_PER_REQUEST
     private var lastFlushAt: Long
+
+    /** Whether this process has reported an installation id since Firebase registered the app by it. */
+    private var reportedRegistration = false
     private var pendingStart = false
 
     /** Whether the last save failed, so a full disk is reported once rather than on every call. */
@@ -334,6 +337,24 @@ internal class Engine(
             true
         }
         if (changed) flush()
+    }
+
+    /**
+     * Firebase has registered the app by its installation id: reported as [setPushToken] does, and
+     * also when unchanged — once a process. The identify sent as the app started carried the id
+     * before Firebase had registered it again, and the server may have asked FCM about it then and
+     * heard "dead"; this report is how it learns to ask again (contract §9).
+     */
+    suspend fun installationIdRegistered(id: String, at: Long = clock.nowMillis()) {
+        val reported = stateLock.withLock {
+            if (id == state.pushToken && reportedRegistration) return@withLock false
+            reportedRegistration = true
+            state = state.copy(pushToken = id)
+            enqueueIdentify(at = at)
+            persist()
+            true
+        }
+        if (reported) flush()
     }
 
     /**

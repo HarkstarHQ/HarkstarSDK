@@ -85,6 +85,9 @@ async function runScenario(scenario, endpoint, control) {
         case "set_push_token":
           await client.setPushToken(arg)
           break
+        case "installation_id_registered":
+          await client.installationIdRegistered(arg)
+          break
         case "notification_opened":
           await client.handleNotificationOpened(arg.data ?? {}, arg.message_id ?? null)
           break

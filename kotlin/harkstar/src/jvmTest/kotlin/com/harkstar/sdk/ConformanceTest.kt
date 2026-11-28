@@ -170,6 +170,7 @@ class ConformanceTest {
                     "reset" -> client!!.reset()
                     "flush" -> client!!.flush()
                     "set_push_token" -> client!!.setPushToken(arg.jsonPrimitive.content)
+                    "installation_id_registered" -> client!!.installationIdRegistered(arg.jsonPrimitive.content)
                     "notification_opened" -> client!!.handleNotificationOpened(
                         data = arg.jsonObject["data"]?.jsonObject?.mapValues { it.value.jsonPrimitive.content } ?: emptyMap(),
                         messageId = arg.str("message_id"),

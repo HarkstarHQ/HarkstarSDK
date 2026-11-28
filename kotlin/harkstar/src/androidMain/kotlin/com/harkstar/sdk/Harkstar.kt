@@ -224,7 +224,12 @@ public object Harkstar {
         app.registerActivityLifecycleCallbacks(TapDetector)
         onMain {
             ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-                override fun onStart(owner: LifecycleOwner) = submit { foreground() }
+                override fun onStart(owner: LifecycleOwner) {
+                    submit { foreground() }
+                    // Not registered yet — offline as it started, say: tried again each time the app
+                    // comes back, as on iOS (second review, 2026-11-28).
+                    if (!registrationSettled && registersByInstallationId()) registerByInstallationId()
+                }
                 override fun onStop(owner: LifecycleOwner) = submit { background() }
             })
         }
@@ -271,6 +276,18 @@ public object Harkstar {
     @JvmStatic
     public fun setPushToken(token: String) {
         submit { at -> setPushToken(token, at) }
+    }
+
+    /**
+     * Firebase has registered the app by its installation id, and this is the id. The library does
+     * this itself; call it only from Firebase's own handling — a bridge's, or an app's own
+     * `FirebaseMessagingService.onRegistered`. Unlike [setPushToken], reported even when unchanged,
+     * once a process: the server may have asked FCM about the id before Firebase had registered it
+     * again.
+     */
+    @JvmStatic
+    public fun installationIdRegistered(installationId: String) {
+        submit { at -> installationIdRegistered(installationId, at) }
     }
 
     /**
@@ -476,19 +493,39 @@ public object Harkstar {
      * Firebase's `register()` is asked for by name: the library builds against an older Firebase,
      * whose apps it still supports, and which has none.
      */
+    // On the main thread: Firebase calls its listeners there.
+    @Volatile private var registeringByInstallationId = false
+    /** Registered — or never possible, with a Firebase too old: either way, not tried again. */
+    @Volatile private var registrationSettled = false
+    private var registration = 0
+
     private fun registerByInstallationId() {
+        if (registeringByInstallationId || registrationSettled) return
         try {
             val messaging = FirebaseMessaging.getInstance()
             @Suppress("UNCHECKED_CAST")
             val registered = messaging.javaClass.getMethod("register").invoke(messaging) as Task<Void>
+            registeringByInstallationId = true
+            val this_ = ++registration
+            // Firebase never answering would leave it under way for good, and never tried again: after
+            // a minute it no longer counts as under way.
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (registration == this_) registeringByInstallationId = false
+            }, 60_000)
             registered
                 .addOnSuccessListener {
+                    registeringByInstallationId = false
+                    registrationSettled = true
                     FirebaseInstallations.getInstance().id
-                        .addOnSuccessListener { id -> if (!id.isNullOrEmpty()) setPushToken(id) }
+                        .addOnSuccessListener { id -> if (!id.isNullOrEmpty()) installationIdRegistered(id) }
                         .addOnFailureListener { e -> warn("could not read the installation id from Firebase: $e") }
                 }
-                .addOnFailureListener { e -> warn("could not register this app with Firebase: $e") }
+                .addOnFailureListener { e ->
+                    if (registration == this_) registeringByInstallationId = false
+                    warn("could not register this app with Firebase: $e")
+                }
         } catch (e: NoSuchMethodException) {
+            registrationSettled = true
             warn(
                 "This app's manifest asks Firebase to register by installation id, but its Firebase " +
                     "Messaging is older than 25.1, which cannot: Harkstar's notifications cannot reach it.",

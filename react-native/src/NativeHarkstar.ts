@@ -18,6 +18,7 @@ export interface Spec extends TurboModule {
   optOut(): void;
   optIn(): void;
   setPushToken(token: string): void;
+  installationIdRegistered(installationId: string): void;
   setShowForegroundNotifications(show: boolean): void;
   /** Android: shows a notification that arrived while the app is open (see foreground.ts). */
   showNotification(message: CodegenTypes.UnsafeObject): void;

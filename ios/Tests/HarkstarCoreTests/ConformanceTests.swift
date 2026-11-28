@@ -170,6 +170,9 @@ final class ConformanceTests: XCTestCase {
                 case "set_push_token":
                     let c = try XCTUnwrap(client)
                     await then(c, c.setPushToken(arg as! String))
+                case "installation_id_registered":
+                    let c = try XCTUnwrap(client)
+                    await then(c, c.installationIdRegistered(arg as! String))
                 case "notification_opened":
                     let c = try XCTUnwrap(client)
                     let data = (args["data"] as? [String: Any] ?? [:]).mapValues { "\($0)" }

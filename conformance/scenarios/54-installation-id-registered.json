@@ -1,0 +1,67 @@
+{
+  "title": "An installation id Firebase has just registered is reported even when unchanged, once a process",
+  "steps": [
+    {
+      "start": {}
+    },
+    {
+      "installation_id_registered": "cFidAbcdefghijklmnopqr"
+    },
+    {
+      "installation_id_registered": "cFidAbcdefghijklmnopqr"
+    },
+    {
+      "restart": {}
+    },
+    {
+      "installation_id_registered": "cFidAbcdefghijklmnopqr"
+    },
+    {
+      "installation_id_registered": "cFidAbcdefghijklmnopqr"
+    }
+  ],
+  "expect": {
+    "requests": [
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "push_token": "<absent>"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "push_token": "cFidAbcdefghijklmnopqr"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "push_token": "cFidAbcdefghijklmnopqr"
+            }
+          }
+        ]
+      },
+      {
+        "events": [
+          {
+            "type": "identify",
+            "context": {
+              "push_token": "cFidAbcdefghijklmnopqr"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

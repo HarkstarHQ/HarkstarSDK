@@ -28,7 +28,7 @@ public open class HarkstarMessagingService : FirebaseMessagingService() {
      */
     @Suppress("unused")
     public open fun onRegistered(installationId: String) {
-        Harkstar.setPushToken(installationId)
+        Harkstar.installationIdRegistered(installationId)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {

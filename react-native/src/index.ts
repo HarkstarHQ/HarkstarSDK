@@ -10,6 +10,7 @@ import { type DeeplinkHandler, Deeplinks } from './deeplinks';
 import { type Properties, propertiesJson as json } from './json';
 import Native from './NativeHarkstar';
 import { showAsForegroundMessage } from './showForeground';
+import { installationIdRegistration } from './registration';
 
 export type { DeeplinkHandler } from './deeplinks';
 
@@ -112,7 +113,6 @@ function wireFirebase(): void {
   let byInstallationId = false;
   // Registered by installation id: until then, tried again each time the app comes back — offline
   // at launch, or no APNs token yet, the first attempts can all fail.
-  let registered = false;
   let registerAgain = (): void => {};
 
   // An app that registers with Firebase by its installation id (FirebaseMessagingInstallationIdEnabled,
@@ -129,28 +129,16 @@ function wireFirebase(): void {
       console.warn(`[Harkstar] Firebase issues no FCM token in this app and this React Native Firebase cannot register by installation id, so Harkstar's notifications cannot reach it: ${String(error)}`);
       return;
     }
-    onRegistered(messaging, (installationId) => {
-      if (!installationId) return;
-      registered = true;
-      Native.setPushToken(installationId);
+    const registration = installationIdRegistration({
+      register: () => register(messaging),
+      report: (installationId) => Native.installationIdRegistered(installationId),
+      schedule: (run, ms) => {
+        setTimeout(run, ms);
+      },
     });
-    let attempting = false;
-    const attempt = (n: number): void => {
-      attempting = true;
-      register(messaging)
-        .then(() => {
-          attempting = false;
-        })
-        .catch(() => {
-          // Usually no APNs token yet, early in a launch: tried again, a little later each time.
-          if (n < 6) setTimeout(() => attempt(n + 1), 1000 * 2 ** n);
-          else attempting = false;
-        });
-    };
-    registerAgain = () => {
-      if (!registered && !attempting) attempt(0);
-    };
-    attempt(0);
+    onRegistered(messaging, registration.registered);
+    registerAgain = registration.start;
+    registration.start();
   };
 
   const reportToken = (attempt = 0): void => {
@@ -170,7 +158,9 @@ function wireFirebase(): void {
   };
   reportToken();
   try {
-    onTokenRefresh(messaging, (token) => Native.setPushToken(token));
+    onTokenRefresh(messaging, (token) => {
+      if (!byInstallationId && token) Native.setPushToken(token);
+    });
   } catch (error) {
     if (tokenApiDisabled(error)) registerByInstallationId(error);
     else console.warn(`[Harkstar] could not follow token refreshes: ${String(error)}`);

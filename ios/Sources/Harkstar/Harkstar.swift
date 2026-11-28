@@ -185,6 +185,15 @@ public final class Harkstar: NSObject {
         runtime.submit { $0.setPushToken(token, at: at) }
     }
 
+    /// Firebase has registered the app by its installation id, and this is the id. The library does
+    /// this itself; call it only from Firebase's own handling — a bridge's, or an app's that took
+    /// registration over. Unlike `setPushToken`, reported even when unchanged, once a process: the
+    /// server may have asked FCM about the id before Firebase had registered it again.
+    @objc public static func installationIdRegistered(_ id: String) {
+        let at = SystemClock().nowMillis()
+        runtime.submit { $0.installationIdRegistered(id, at: at) }
+    }
+
     /// A notification was tapped: its `userInfo`, and its FCM message id (`gcm.message_id`, which an
     /// app's own handling may have taken out). Counts the open once and ties what the person does next
     /// to the campaign. Returns the deeplink, which this call does not open — the app routes it. The
@@ -591,20 +600,27 @@ final class Runtime: @unchecked Sendable {
         let completion: @convention(block) @Sendable (Error?) -> Void = { error in
             let failure = error.map { String(describing: $0) }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { Harkstar.runtime.registered(failure: failure, attempt: attempt) }
+                MainActor.assumeIsolated {
+                    Harkstar.runtime.registered(failure: failure, attempt: attempt, generation: this)
+                }
             }
         }
         _ = messaging.perform(register, with: completion)
     }
 
+    /// `generation`: the registration this answers. One the watchdog gave up on, answering late,
+    /// still counts if it succeeded, but neither retries nor touches the one under way now (second
+    /// review, 2026-11-28).
     @MainActor
-    private func registered(failure: String?, attempt: Int) {
+    private func registered(failure: String?, attempt: Int, generation: Int) {
+        let current = generation == registration
         guard let failure else {
-            registering = false
+            if current { registering = false }
             registeredAt = Date()
             reportInstallationId()
             return
         }
+        guard current else { return }
         guard attempt < 6 else {
             registering = false
             log.warn("Firebase could not register this app by its installation id: \(failure)")
@@ -612,6 +628,8 @@ final class Runtime: @unchecked Sendable {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(1 << attempt)) {
             MainActor.assumeIsolated {
+                // A newer registration began while this one waited: it is the one under way.
+                guard self.registration == generation else { return }
                 guard FirebaseApp.app() != nil else {
                     self.registering = false
                     return
@@ -626,7 +644,7 @@ final class Runtime: @unchecked Sendable {
     private func reportInstallationId() {
         // Sendable: Firebase may call it on its own queue.
         Installations.installations().installationID { @Sendable id, _ in
-            if let id, !id.isEmpty { Harkstar.setPushToken(id) }
+            if let id, !id.isEmpty { Harkstar.installationIdRegistered(id) }
         }
     }
     #endif

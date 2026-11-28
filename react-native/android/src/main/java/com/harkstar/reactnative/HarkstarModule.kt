@@ -31,6 +31,7 @@ internal class HarkstarModule(context: ReactApplicationContext) : NativeHarkstar
     override fun optIn() = Harkstar.optIn()
 
     override fun setPushToken(token: String) = Harkstar.setPushToken(token)
+    override fun installationIdRegistered(installationId: String) = Harkstar.installationIdRegistered(installationId)
 
     override fun setShowForegroundNotifications(show: Boolean) {
         Harkstar.showForegroundNotifications = show

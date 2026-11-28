@@ -205,6 +205,18 @@ export class ReferenceClient {
   }
 
   /**
+   * Firebase has registered the app by its installation id: reported like a token, and also when
+   * unchanged — once a process (contract §9). A client object is one process.
+   */
+  async installationIdRegistered(id) {
+    if (id === this.disk.pushToken && this.reportedRegistration) return
+    this.reportedRegistration = true
+    this.disk.pushToken = id
+    this.enqueueIdentify()
+    await this.flush()
+  }
+
+  /**
    * `data` is the notification's FCM data map — flat string keys and values — and `messageId` its
    * FCM message id, which the map does not carry.
    */

@@ -65,7 +65,8 @@ Names follow each platform's conventions; the behaviour is the same everywhere.
 | `screen(name, properties?)` | Records a screen view. |
 | `identify(userId, traits?, userHash?)` | Says who signed in, and sets traits on them. See §7. |
 | `reset()` | Signs the user out of this device. See §9. |
-| `setPushToken(token)` | Hands the library the device's FCM token — or, for an app that registers with Firebase by its installation id, that id, once Firebase has registered it. The library gets it from Firebase itself; an app calls this only if it handles Firebase messages with its own code. |
+| `setPushToken(token)` | Hands the library the device's FCM token. The library gets it from Firebase itself; an app calls this only if it handles Firebase messages with its own code. |
+| `installationIdRegistered(id)` | Firebase has registered the app by its installation id, and this is the id: for an app that registers with Firebase by its installation id and does the registering itself. Reported even when unchanged, once a process (§9). |
 | `handleNotificationOpened(data, messageId)` | Called when a notification is tapped, with its FCM data map and FCM message id. The library notices taps itself; an app with its own Firebase handling calls this. See §8. |
 | `flush()` | Sends what is queued now. |
 | `optOut()` / `optIn()` | Stops and resumes all sending, for consent. See §10. |
@@ -358,7 +359,12 @@ reported it last**, by the event's time. So:
   `FirebaseMessagingInstallationIdEnabled`); Firebase then refuses it a token. The library follows
   the app's Firebase: it registers the app, and once Firebase has registered it, the installation id
   is the `push_token` — never earlier, or a send to it fails and the server counts the device dead.
-  Everything below holds for either.
+  Everything below holds for either, with one exception: **once Firebase has registered the app by
+  its installation id, the id is reported even if unchanged — once a process.** The identify sent
+  as the app starts carries the stored id before Firebase has registered it again, and an id that
+  had died (FCM forgets an app unused for 270 days) may be checked by the server then and found
+  dead still; the report after registering is how the server learns to ask again.
+  (`installationIdRegistered(id)`, for an app or bridge that does Firebase's registration itself.)
 - **When the token arrives or changes** — FCM issues it after start, and rotates it — the library
   stores it and sends an `identify` carrying `context.push_token`: for the signed-in user if there
   is one, otherwise signed out. A token the same as the stored one is not reported again.

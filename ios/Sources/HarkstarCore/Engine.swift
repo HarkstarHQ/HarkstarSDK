@@ -102,6 +102,8 @@ package final class Engine: @unchecked Sendable {
     private var batchLimit = Engine.maxPerRequest
     private var lastFlushAt: Int64
     private var pendingStart = false
+    /// Whether this process has reported an installation id since Firebase registered the app by it.
+    private var reportedRegistration = false
     /// Whether the last save failed, so a full disk is reported once rather than on every call.
     private var saveFailing = false
 
@@ -325,6 +327,22 @@ package final class Engine: @unchecked Sendable {
         return locked {
             if token == state.pushToken { return false }
             state.pushToken = token
+            enqueueIdentify(at: at)
+            persist()
+            return true
+        }
+    }
+
+    /// Firebase has registered the app by its installation id: reported as `setPushToken` does, and
+    /// also when unchanged — once a process. The identify sent as the app started carried the id
+    /// before Firebase had registered it again, and the server may have asked FCM about it then and
+    /// heard "dead"; this report is how it learns to ask again (contract §9).
+    package func installationIdRegistered(_ id: String, at: Int64? = nil) -> Bool {
+        let at = at ?? clock.nowMillis()
+        return locked {
+            if id == state.pushToken && reportedRegistration { return false }
+            reportedRegistration = true
+            state.pushToken = id
             enqueueIdentify(at: at)
             persist()
             return true

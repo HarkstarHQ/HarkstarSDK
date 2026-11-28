@@ -158,6 +158,7 @@ RCT_EXPORT_MODULE(Harkstar)
 - (void)optIn { [Harkstar optIn]; }
 
 - (void)setPushToken:(NSString *)token { [Harkstar setPushToken:token]; }
+- (void)installationIdRegistered:(NSString *)installationId { [Harkstar installationIdRegistered:installationId]; }
 
 - (void)setShowForegroundNotifications:(BOOL)show { Harkstar.showForegroundNotifications = show; }
 
