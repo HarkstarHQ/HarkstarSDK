@@ -1,0 +1,106 @@
+name: Release
+
+# The libraries' release, started by the tag `scripts/release.sh --tag` pushes (vX.Y.Z): every check
+# and every registry's dry run first, then — only if those pass — Android to Maven Central, React
+# Native to npm and Flutter to pub.dev, each in a job of its own with only its own secrets. The Swift
+# package is released by the tag itself. A registry that has the version already is skipped, so a
+# release that stopped part-way is finished by running the failed jobs again.
+#
+# pub.dev publishes from GitHub Actions only for a run a pushed tag started, and only for a package
+# that exists: harkstar_flutter's first version is published by hand (scripts/release.sh says how).
+#
+# Set up by the owner (Settings → Environments → `release`, with required reviewers and only tags
+# `v*` allowed to deploy; its secrets):
+#   MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD   a Central Portal user token (com.harkstar)
+#   SIGNING_KEY, SIGNING_KEY_PASSWORD                the PGP key Maven Central checks, ASCII-armoured
+#   NPM_TOKEN                                        a granular npm token for @harkstar — they expire
+#                                                    within 90 days: made shortly before a release
+# pub.dev: on the package's admin page, automated publishing from GitHub Actions for this repository,
+# tag pattern v{{version}}, environment `release`.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: scripts/release.sh --verify
+
+  maven:
+    needs: verify
+    runs-on: macos-26
+    environment: release
+    # The upload, then until Maven Central serves it — which can take most of an hour.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Publish to Maven Central
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: scripts/release.sh --publish maven
+
+  # Both bridges depend on the Android library at this version: they wait until it can be downloaded.
+  npm:
+    needs: [verify, maven]
+    runs-on: macos-26
+    environment: release
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: scripts/release.sh --publish npm
+
+  pub:
+    needs: [verify, maven]
+    runs-on: macos-26
+    environment: release
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # pub.dev's OIDC exchange
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      # Last before the upload: the credential it sets up is short-lived.
+      - uses: dart-lang/setup-dart@v1
+      - name: Publish to pub.dev
+        run: scripts/release.sh --publish pub

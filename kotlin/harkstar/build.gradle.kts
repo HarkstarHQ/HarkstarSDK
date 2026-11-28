@@ -2,9 +2,10 @@
 // commonMain; each platform supplies its network, disk, clock and device (ADR-0028 in the server's
 // repository). The `jvm` target exists to run the conformance scenarios on any machine.
 plugins {
-    // Published to Maven Central at release (Phase 17g); until then `publishToMavenLocal`, for the
-    // React Native module, which depends on it.
+    // Published to Maven Central at release (scripts/release.sh, Phase 17g) through its Central
+    // Portal; `publishToMavenLocal` for the bridges' samples and checks until then, unsigned.
     `maven-publish`
+    id("com.vanniktech.maven.publish") version "0.37.0"
     id("com.android.kotlin.multiplatform.library")
     kotlin("multiplatform")
     kotlin("plugin.serialization")
@@ -79,5 +80,37 @@ tasks.named<Test>("jvmTest") {
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
+
+// What Maven Central requires of a release: a signed artifact and a POM saying what it is, under
+// which licence, by whom, and where its source is. Signed only with the key CI is given at release
+// (ORG_GRADLE_PROJECT_signingInMemoryKey): publishToMavenLocal, which the checks use, needs none.
+mavenPublishing {
+    publishToMavenCentral()
+    if (project.hasProperty("signingInMemoryKey")) signAllPublications()
+    coordinates("com.harkstar", "harkstar", version.toString())
+    pom {
+        name.set("Harkstar")
+        description.set("Harkstar for Android: events, identity and push notifications — campaigns, their opens and the purchases they bring.")
+        url.set("https://harkstar.com/docs/android")
+        inceptionYear.set("2026")
+        licenses {
+            license {
+                name.set("MIT License")
+                url.set("https://github.com/HarkstarHQ/HarkstarSDK/blob/main/LICENSE")
+            }
+        }
+        developers {
+            developer {
+                id.set("harkstar")
+                name.set("Harkstar")
+                url.set("https://harkstar.com")
+            }
+        }
+        scm {
+            url.set("https://github.com/HarkstarHQ/HarkstarSDK")
+            connection.set("scm:git:https://github.com/HarkstarHQ/HarkstarSDK.git")
+        }
     }
 }
