@@ -467,6 +467,12 @@ public object Harkstar {
                 .addOnSuccessListener { token -> if (!token.isNullOrEmpty()) setPushToken(token) }
                 .addOnFailureListener { e -> warn("could not get the push token from Firebase: $e") }
         } catch (e: IllegalStateException) {
+            // A bridge's app may set Firebase up from its own code, after this start — a Flutter app
+            // from Dart alone — and its bridge hands the token over then (review, 2026-11-28).
+            if (sharesFirebaseWithApp) {
+                debug("Firebase is not set up yet; the bridge hands the push token over once it is")
+                return
+            }
             warn(
                 "Firebase is not set up in this app, so it cannot receive Harkstar's notifications. " +
                     "Set up Firebase Messaging first: https://firebase.google.com/docs/cloud-messaging/android/client",

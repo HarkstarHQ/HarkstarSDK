@@ -57,24 +57,26 @@ abstract final class Harkstar {
   static void optIn() => _call('optIn');
 
   /// Whether Harkstar's notifications show while the app is open. On by default; off — in a chat
-  /// screen, say — they arrive and are counted, but nothing shows.
+  /// screen, say — they arrive, but nothing shows, and one not shown then is never shown.
   static void setShowForegroundNotifications(bool show) =>
       _call('setShowForegroundNotifications', {'show': show});
 
   /// The deeplinks of Harkstar's notifications the person taps — the app's router opens them; the
-  /// library does not. A link from the tap that launched the app is held until the first listener,
-  /// so listen early, in `main` or the first screen.
+  /// library does not. A link that comes while nothing listens — the tap that launched the app comes
+  /// before any Dart runs — is held natively, and handed to the next listener. Listen for the app's
+  /// whole life, in the router or the app's root.
   static Stream<Uri> get deeplinks {
     _wire();
     return _links;
   }
 
+  // Broadcast, and let go of natively when the last listener cancels — so links are held again then
+  // rather than sent to nobody (review, 2026-11-28).
   static final Stream<Uri> _links = _deeplinks
       .receiveBroadcastStream()
       .map((link) => Uri.tryParse(link as String))
       .where((link) => link != null)
-      .cast<Uri>()
-      .asBroadcastStream();
+      .cast<Uri>();
 
   static void _call(String method, [Map<String, Object?>? arguments]) {
     _wire();
@@ -83,13 +85,15 @@ abstract final class Harkstar {
     });
   }
 
-  // — Firebase, on Android —
+  // — The push token, on Android —
   //
   // FlutterFire's messaging service receives Firebase's messages — Android delivers to one — so the
-  // library's own is removed (AndroidManifest). What it would have done is done here: a token that
-  // changes is handed over, and a Harkstar notification that arrives while the app is open is shown
-  // as it would have been. On iOS the library links Firebase and does both itself. Wired on the first
-  // call, once Firebase is set up; tried again on later calls until it is.
+  // library's own is removed (AndroidManifest), and with it the token refreshes it heard: they are
+  // handed over from here. So is the token itself, which the library fetches natively at start — but
+  // an app that sets Firebase up from Dart alone (DefaultFirebaseOptions, no google-services.json) has
+  // no Firebase then (review, 2026-11-28). A notification arriving while the app is open is shown
+  // natively (HarkstarMessageReceiver); on iOS the library links Firebase and does all of it itself.
+  // Wired on the first call once Firebase is set up; tried again on later calls until it is.
 
   static bool _wired = false;
 
@@ -97,23 +101,22 @@ abstract final class Harkstar {
     if (_wired || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     if (Firebase.apps.isEmpty) return;
     _wired = true;
-    // In installation-id mode Firebase issues no token, and the stream errs: the library registers
-    // by installation id natively.
-    // Deprecated in FlutterFire 17 for installation-id mode, and still how a token app hears of a new
-    // token — on 16 the only way.
+    void hand(String? token) {
+      if (token != null && token.isNotEmpty) _channel.invokeMethod<void>('setPushToken', {'token': token});
+    }
+
+    // An unchanged token is not reported again natively. In installation-id mode Firebase issues no
+    // token and both err: the library registers by installation id natively. Deprecated in FlutterFire
+    // 17 for that mode, and still how a token app gets its token — on 16 the only way.
     // ignore: deprecated_member_use
-    FirebaseMessaging.instance.onTokenRefresh.listen(
-      (token) {
-        if (token.isNotEmpty) _channel.invokeMethod<void>('setPushToken', {'token': token});
-      },
-      onError: (Object _) {},
-    );
-    FirebaseMessaging.onMessage.listen(showForegroundMessage);
+    FirebaseMessaging.instance.getToken().then(hand, onError: (Object _) {});
+    // ignore: deprecated_member_use
+    FirebaseMessaging.instance.onTokenRefresh.listen(hand, onError: (Object _) {});
   }
 
-  /// Android: shows a message FlutterFire delivered while the app was open, if it is Harkstar's, as
-  /// the library's own messaging service would have. What the package does with `onMessage`; public
-  /// for the repository's sample, whose checks cannot make Firebase send a message. Not for apps.
+  /// Android: shows a message as the package does one that arrives while the app is open, if it is
+  /// Harkstar's — what HarkstarMessageReceiver does natively. For the repository's sample, whose
+  /// checks cannot make Firebase send a message. Not for apps.
   @visibleForTesting
   static Future<void> showForegroundMessage(RemoteMessage message) async {
     final notification = message.notification;

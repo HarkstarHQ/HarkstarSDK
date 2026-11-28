@@ -34,7 +34,9 @@ internal object Deeplinks {
         held.clear()
     }
 
+    /** Lets go of `events` — only if it is the one listening: an engine that never listened (a
+     *  background one, going away) must not take the main engine's away (second review). */
     fun cancel(events: EventChannel.EventSink?) {
-        if (events == null || sink === events) sink = null
+        if (events != null && sink === events) sink = null
     }
 }

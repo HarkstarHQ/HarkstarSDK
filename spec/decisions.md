@@ -217,9 +217,13 @@ small Objective-C observer, not from Flutter's plugin registration.
   launch, as React Native's does.
 
 **On Android** the package is as React Native's: the library's messaging service removed (FlutterFire's
-and the library's tie for Firebase's messages), the token fetched natively and refreshed from Dart,
-foreground notifications handed from Dart to the library. Taps that bring the app back need no line
-in `MainActivity`, unlike React Native's: the plugin hears the activity's new intents and hands them
-to the library. Not left to the activity — `FlutterActivity` keeps a new intent from `getIntent()`,
-and FlutterFire sets it only for messages it received itself, so a Harkstar notification the library
-showed while the app was open, tapped later, went uncounted (found by the check, 2026-11-28).
+and the library's tie for Firebase's messages), the token fetched natively and handed over from Dart,
+but notifications that arrive while the app is open are heard natively, from Firebase's message
+broadcast — every receiver gets it, as FlutterFire's own does — not from Dart's `onMessage`, which
+needed Dart wired after Firebase was set up and is handed to every engine listening, a background
+handler's too (review, 2026-11-28). Taps that bring the app back need no line in `MainActivity`,
+unlike React Native's: the plugin hears the activity's new intents and hands them to the library.
+Not left to the activity: `FlutterActivity` keeps a new intent from `getIntent()`, and FlutterFire
+sets it only for a message it has in its own store — a tap on a Firebase notification it does not
+know went uncounted (found by the check, 2026-11-28). A notification the library showed itself is
+counted through its own activity either way.

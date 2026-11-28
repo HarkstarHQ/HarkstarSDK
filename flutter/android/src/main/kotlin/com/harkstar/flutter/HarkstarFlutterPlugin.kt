@@ -83,7 +83,8 @@ class HarkstarFlutterPlugin :
         result.success(null)
     }
 
-    /** A Harkstar notification FlutterFire delivered while the app was open (Dart's `onMessage`). */
+    /** A notification to show as one arriving while the app is open — the sample's checks' entry
+     *  (Dart's `showForegroundMessage`); real ones are shown by [HarkstarMessageReceiver]. */
     private fun showNotification(call: MethodCall) {
         val messageId = call.string("messageId") ?: return
         val data = (call.argument<Map<*, *>>("data") ?: emptyMap<Any, Any>())

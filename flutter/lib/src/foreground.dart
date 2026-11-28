@@ -1,11 +1,9 @@
-/// What the Android library's `showNotification` takes, for a message FlutterFire delivered while the
-/// app was open.
+/// What the Android library's `showNotification` takes, for a message shown as one arriving while the
+/// app is open — the sample's checks' entry, `Harkstar.showForegroundMessage`. (Real ones are shown
+/// natively, by the package's HarkstarMessageReceiver, by the same rules.)
 ///
-/// On Android a notification that arrives while the app is open reaches FlutterFire's messaging
-/// service, not the library's — Android delivers to one — and then Dart, through
-/// `FirebaseMessaging.onMessage`. Shown only when the server marked it as Harkstar's
-/// (`harkstar: "1"`): the app's own are the app's to show or not. A data-only message shows nothing,
-/// as the library's own service shows none either.
+/// Shown only when the server marked it as Harkstar's (`harkstar: "1"`): the app's own are the app's
+/// to show or not. A data-only message shows nothing, as the library's own service shows none either.
 Map<String, Object?>? notificationToShow({
   required String? messageId,
   required Map<String, dynamic> data,

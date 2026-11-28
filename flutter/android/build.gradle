@@ -50,4 +50,7 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile).configureEach
 
 dependencies {
     implementation "com.harkstar:harkstar:${packageVersion}"
+    // Compiled against only: the library brings both at run time, as its own dependencies.
+    compileOnly "com.google.firebase:firebase-messaging:24.0.0"
+    compileOnly "androidx.lifecycle:lifecycle-process:2.6.2"
 }

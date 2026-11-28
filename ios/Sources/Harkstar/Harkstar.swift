@@ -279,6 +279,8 @@ final class Runtime: @unchecked Sendable {
     private var registering = false
     private var registration = 0
     private var warnedInstallationId = false
+    private var tokenAsksWithoutFirebase = 0
+    private var warnedNoFirebase = false
     private var registeredAt: Date?
     private var observers: [NSObjectProtocol] = []
 
@@ -543,8 +545,18 @@ final class Runtime: @unchecked Sendable {
         #if !HARKSTAR_NO_FIREBASE
         // Messaging cannot be touched before Firebase is configured: it would raise an exception.
         guard FirebaseApp.app() != nil else {
-            log.warn("Firebase is not set up in this app, so it cannot receive Harkstar's notifications. " +
-                "Call FirebaseApp.configure() before Harkstar.initialize: https://firebase.google.com/docs/cloud-messaging/ios/client")
+            // A bridge's library starts at launch, before its framework configures Firebase —
+            // FlutterFire's does as Flutter registers plugins, later — and asks again as the app
+            // becomes active: the first ask is excused there. Still missing then, it is the app's
+            // mistake, and said once (reviews, 2026-11-28).
+            tokenAsksWithoutFirebase += 1
+            if sharesFirebase && tokenAsksWithoutFirebase == 1 {
+                log.debug("Firebase is not configured yet; the push token is asked for again as the app becomes active")
+            } else if !warnedNoFirebase {
+                warnedNoFirebase = true
+                log.warn("Firebase is not set up in this app, so it cannot receive Harkstar's notifications. " +
+                    "Call FirebaseApp.configure() before Harkstar.initialize: https://firebase.google.com/docs/cloud-messaging/ios/client")
+            }
             return
         }
         let messaging = Messaging.messaging()

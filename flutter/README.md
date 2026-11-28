@@ -5,7 +5,10 @@ the work — the queue, sending, sessions, notifications — exactly as in a nat
 [contract](../spec/contract.md), and it reports itself as `harkstar-flutter`.
 
 Requires Flutter 3.27 or later with FlutterFire's `firebase_messaging` 16 or 17 (17 needs Flutter
-3.44), Android 7 (API 24) and iOS 15 or later.
+3.44), Android 7 (API 24) with Kotlin 2.0 or later in the app's Gradle (the Android library is built
+with 2.1), and iOS 15 or later. On iOS it builds through Swift Package Manager from Flutter 3.44, and
+through CocoaPods on any version — Flutter before 3.44 uses CocoaPods unless told otherwise, and its
+Swift Package Manager support is too early for this package.
 
 ## Using it in an app
 
@@ -56,11 +59,13 @@ and never throws. The push token comes from Firebase; nothing to wire. An app th
 Firebase by its installation id (`firebase_messaging_installation_id_enabled` on Android,
 `FirebaseMessagingInstallationIdEnabled` on iOS; FlutterFire 17) has no token: the library registers
 it and reports the installation id instead, once Firebase has registered it. Call `Firebase.initializeApp()`
-before the first Harkstar call, as FlutterFire's guide does anyway.
+before the first Harkstar call, as FlutterFire's guide does anyway: on Android the package takes
+FlutterFire's token from then.
 
 **Deeplinks.** Your router takes them. In Flutter the library never opens a link itself: the tap that
 launched the app arrives before any Dart runs, so its link is held until you listen, and handed to
-the listener. Listen early — in `main`, or your first screen:
+the listener; so is any that comes while nothing listens. Listen for the app's whole life — in the
+router, or the app's root, after `Firebase.initializeApp()`:
 
 ```dart
 Harkstar.deeplinks.listen((link) => router.go(link.toString()));
@@ -79,8 +84,9 @@ Harkstar.setShowForegroundNotifications(false);
 
 The library acts only on Harkstar's notifications — the server marks each one — and leaves your
 app's own Firebase messages to your app: their display, their taps, their links. On iOS its answer
-holds for Harkstar's whatever FlutterFire's foreground presentation options say; on Android,
-FlutterFire receives the message and the package hands Harkstar's to the library to show. An app that
+holds for Harkstar's whatever FlutterFire's foreground presentation options say; on Android the
+package hears Firebase's message natively, as FlutterFire does, and the library shows Harkstar's —
+no Dart needed. An app that
 shows foreground messages itself, from `onMessage` (with `flutter_local_notifications`, say), skips
 the marked ones (`message.data['harkstar'] == '1'`) or they show twice.
 
@@ -111,11 +117,14 @@ in Flutter, FlutterFire's service receives the messages.
   passing every call on.
 - **Android:** Android hands Firebase's messages to one service, and FlutterFire's and the library's
   tie: this package removes the library's. The library fetches the token itself at start, and takes
-  FlutterFire's refreshes; notifications that arrive while the app is open reach Dart through
-  FlutterFire, and the library shows them. Taps are counted natively; one that brings the app back
+  FlutterFire's token and refreshes from Dart; a notification that arrives while the app is open is
+  heard from Firebase's broadcast, which every receiver gets, and the library shows it. Taps are counted natively; one that brings the app back
   arrives as a new intent, which the package hands to the library — nothing to add to `MainActivity`.
 - **Background messages:** FlutterFire runs your background handler in an engine of its own. The
   library is one for the whole app, so nothing in it starts twice; Harkstar's calls work there too.
+- **CocoaPods on Xcode 27:** Firebase's dependency pods still declare iOS 9 to 12, which Xcode 27 no
+  longer builds; raise them in your Podfile's `post_install`, after `flutter_additional_ios_build_settings(target)`:
+  `target.build_configurations.each { |c| c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0' }`.
 
 ## Developing
 

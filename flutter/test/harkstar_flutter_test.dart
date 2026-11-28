@@ -98,6 +98,14 @@ void main() {
     });
   });
 
+  // Not committed, but compiled and published: a package without them builds no iOS app.
+  test("the iOS library's sources are in the package (scripts/sync-flutter.sh)", () {
+    for (final file in ['HarkstarCore/Engine.swift', 'Harkstar/Harkstar.swift']) {
+      expect(File('ios/harkstar_flutter/Sources/harkstar_flutter/native/$file').existsSync(), isTrue,
+          reason: 'run scripts/sync-flutter.sh first');
+    }
+  });
+
   test('the version is the same in pubspec.yaml, Dart and Swift', () {
     final pubspec = RegExp(r'^version:\s*(\S+)', multiLine: true)
         .firstMatch(File('pubspec.yaml').readAsStringSync())!

@@ -7,13 +7,26 @@
           FlutterFire's messaging service and the library's take Firebase's messages at the same
           priority, and Android delivers to one — FlutterFire's, declared first: the library's is
           removed rather than left to chance. The token is fetched natively at start and refreshed
-          from Dart; a notification that arrives while the app is open reaches Dart through
-          FlutterFire, which hands it to the library to show. Taps are counted by the library's
-          activity callbacks, which need no service.
+          from Dart; a notification that arrives while the app is open is shown from the receiver
+          below. Taps are counted by the library's activity callbacks, which need no service.
         -->
         <service
             android:name="com.harkstar.sdk.HarkstarMessagingService"
             tools:node="remove" />
+
+        <!--
+          Firebase's message broadcast, which every receiver hears: a Harkstar notification arriving
+          while the app is open is shown from here (HarkstarMessageReceiver). Only Google Play services
+          can send it.
+        -->
+        <receiver
+            android:name="com.harkstar.flutter.HarkstarMessageReceiver"
+            android:exported="true"
+            android:permission="com.google.android.c2dm.permission.SEND">
+            <intent-filter>
+                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+            </intent-filter>
+        </receiver>
 
         <!--
           Starts the library as the app's process starts, before any Dart — so the tap that launched

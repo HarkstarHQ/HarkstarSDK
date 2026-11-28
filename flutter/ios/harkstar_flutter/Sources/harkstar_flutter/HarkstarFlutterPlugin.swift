@@ -22,6 +22,8 @@ public final class HarkstarFlutterPlugin: NSObject, FlutterPlugin, FlutterStream
             instance, channel: FlutterMethodChannel(name: "harkstar_flutter", binaryMessenger: registrar.messenger()))
         FlutterEventChannel(name: "harkstar_flutter/deeplinks", binaryMessenger: registrar.messenger())
             .setStreamHandler(instance)
+        // Published, or Flutter never tells it the engine is going away (detachFromEngine).
+        registrar.publish(instance)
     }
 
     /// Called by name from the launch observer (harkstar_flutter_launch), on the main thread.
@@ -108,6 +110,12 @@ public final class HarkstarFlutterPlugin: NSObject, FlutterPlugin, FlutterStream
     public func onCancel(withArguments arguments: Any?) -> FlutterError? {
         MainActor.assumeIsolated { Deeplinks.cancel(self) }
         return nil
+    }
+
+    /// An engine going away does not cancel its stream: without this, links would go to its sink, and
+    /// nowhere, rather than be held (review, 2026-11-28).
+    public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+        MainActor.assumeIsolated { Deeplinks.cancel(self) }
     }
 }
 
