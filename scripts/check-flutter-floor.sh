@@ -35,7 +35,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-step "$(flutter --version | head -1); Xcode: $(xcodebuild -version | head -1); FlutterFire $messaging (core $core)"
+# Read whole, then cut: `| head -1` closes the pipe early, and xcodebuild dies of it (Broken pipe).
+flutter_version=$(flutter --version 2>/dev/null); xcode_version=$(xcodebuild -version 2>/dev/null)
+step "${flutter_version%%$'\n'*}; ${xcode_version%%$'\n'*}; FlutterFire $messaging (core $core)"
 
 step "The package, with the iOS sources it publishes, and the Android library it depends on"
 scripts/sync-flutter.sh
@@ -137,7 +139,18 @@ open(p, 'w').write(s)
 EOF
 (cd "$app/ios" && pod install >"$work/pods.log" 2>&1) || { tail -30 "$work/pods.log"; exit 1; }
 grep -E "^  - (harkstar_flutter|FirebaseMessaging|firebase_messaging) " "$app/ios/Podfile.lock" || true
-device=${SIMULATOR:-$(xcrun simctl list devices available | grep -m1 -E "iPhone" | grep -oE '[0-9A-F-]{36}')}
+# An iPhone of the newest iOS runtime: the first one listed can be of an old runtime that a CI machine
+# never finishes booting (seen 2026-11-28, the run hung until cancelled).
+device=${SIMULATOR:-$(xcrun simctl list devices available -j | python3 -c '
+import json, re, sys
+devices = json.load(sys.stdin)["devices"]
+ios = sorted((k for k in devices if "iOS" in k), key=lambda k: [int(n) for n in re.findall(r"\d+", k.split("iOS")[-1])])
+for runtime in reversed(ios):
+    phones = [d for d in devices[runtime] if d["name"].startswith("iPhone")]
+    if phones:
+        print(phones[0]["udid"]); break
+')}
+echo "Simulator: $(xcrun simctl list devices | grep "$device" | sed 's/^ *//')"
 if ! xcodebuild -workspace "$app/ios/Runner.xcworkspace" -scheme Runner -configuration Debug \
   -destination "id=$device" -derivedDataPath "$work/build" ONLY_ACTIVE_ARCH=YES build -quiet >"$work/ios.log" 2>&1; then
   grep -E "error:" "$work/ios.log" | sort -u | head -20
@@ -148,12 +161,21 @@ echo "built"
 step "Launched on the Simulator, against the fake server"
 node conformance/server/server.mjs --port $port --host 127.0.0.1 >/dev/null 2>&1 &
 server=$!
+# Bounded: a Simulator that never boots fails here, saying so, rather than hanging the run.
+within() {
+  local seconds=$1; shift
+  "$@" & local pid=$!
+  ( sleep "$seconds"; kill "$pid" 2>/dev/null ) & local timer=$!
+  if wait "$pid"; then kill "$timer" 2>/dev/null; return 0; fi
+  kill "$timer" 2>/dev/null; return 1
+}
 xcrun simctl boot "$device" 2>/dev/null || true
-xcrun simctl bootstatus "$device" -b >/dev/null
-xcrun simctl install "$device" "$(ls -d "$work"/build/Build/Products/Debug-iphonesimulator/Runner.app)"
+within 300 xcrun simctl bootstatus "$device" -b >/dev/null || { echo "the Simulator did not boot in 5 minutes"; exit 1; }
+within 180 xcrun simctl install "$device" "$(ls -d "$work"/build/Build/Products/Debug-iphonesimulator/Runner.app)" \
+  || { echo "the app could not be installed in 3 minutes"; exit 1; }
 sleep 1
 curl -s -X POST "localhost:$port/_control/reset" >/dev/null
-xcrun simctl launch "$device" "$bundle" >/dev/null
+within 120 xcrun simctl launch "$device" "$bundle" >/dev/null || { echo "the app did not launch in 2 minutes"; exit 1; }
 sleep 25
 curl -s "localhost:$port/_control/requests" | node -e '
   const events = JSON.parse(require("fs").readFileSync(0, "utf8")).flatMap(r => r.events)
