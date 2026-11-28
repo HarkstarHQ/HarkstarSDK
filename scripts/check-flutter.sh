@@ -206,8 +206,8 @@ if [ "$only" != "--ios" ]; then
   }
   routed_tap() { wait_for "routed $link?campaign_id=cmp_sample&amp;tap=$1"; }
 
-  # A notification arriving while the app is open — as FlutterFire hands one over, in the sample's
-  # "Show a test notification" — is shown by the library; its tap goes to the router.
+  # A notification arriving while the app is open — in the sample's "Show a test notification", as the
+  # package's receiver would show one from Firebase — is shown by the library; its tap goes to the router.
   "$adb" shell cmd statusbar collapse
   "$adb" shell am force-stop "$bundle"
   "$adb" shell monkey -p "$bundle" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1

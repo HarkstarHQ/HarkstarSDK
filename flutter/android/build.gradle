@@ -1,5 +1,5 @@
 group = 'com.harkstar.flutter'
-version = '1.0'
+version = '0.1.0'
 
 apply plugin: 'com.android.library'
 // Android Gradle Plugin 9 can compile Kotlin itself — unless the app turns that off, as Flutter

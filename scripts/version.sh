@@ -7,8 +7,8 @@
 #
 # Each place is the one its users see: the Android library's Maven version and its constant, the iOS
 # library's constant, the npm package's, the pub.dev package's, and the version Flutter's events
-# report (Dart and Swift). React Native's native code reads package.json; Flutter's Android code,
-# pubspec.yaml.
+# report (Dart and Swift), and the Flutter package's Android library's Gradle version. React Native's
+# native code reads package.json; Flutter's Android code, pubspec.yaml, for the version it reports.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -21,6 +21,8 @@ PLACES=(
   'flutter/pubspec.yaml|^version: (.+)$|version: @V@'
   'flutter/lib/harkstar_flutter.dart|static const String version = '"'"'([^'"'"']+)'"'"'|static const String version = '"'"'@V@'"'"''
   'flutter/ios/harkstar_flutter/Sources/harkstar_flutter/HarkstarFlutterPlugin.swift|^let harkstarFlutterVersion = "([^"]+)"|let harkstarFlutterVersion = "@V@"'
+  'flutter/android/build.gradle|^version = '"'"'([^'"'"']+)'"'"'|version = '"'"'@V@'"'"''
+  'kotlin/README.md|implementation\("com\.harkstar:harkstar:([^"]+)"\)|implementation("com.harkstar:harkstar:@V@")'
 )
 
 read_version() { # file pattern

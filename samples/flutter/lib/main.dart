@@ -36,11 +36,12 @@ class _SampleAppState extends State<SampleApp> {
 
   Future<void> askPermission() => FirebaseMessaging.instance.requestPermission();
 
-  /// Android: a notification as FlutterFire delivers one while the app is open — what
-  /// scripts/check-flutter.sh taps, since it cannot make Firebase send one.
+  /// Android: a Harkstar message shown as the package shows one that arrives while the app is open —
+  /// what scripts/check-flutter.sh taps, since it cannot make Firebase send one.
   void showTest() {
     final n = testNotifications += 1;
-    // The checks' entry, not an app's: what the package does with FlutterFire's onMessage.
+    // The checks' entry, not an app's: in an app the package's native receiver hears the message from
+    // Firebase and shows it, with no Dart.
     // ignore: invalid_use_of_visible_for_testing_member
     Harkstar.showForegroundMessage(RemoteMessage(
       messageId: 'test-${DateTime.now().millisecondsSinceEpoch}-$n',

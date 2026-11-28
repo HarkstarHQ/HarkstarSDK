@@ -152,7 +152,7 @@ const EXTENSION_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `;
 
-/** The extension's two files, in ios/HarkstarNotificationService. */
+/** The extension's two files, in ios/HarkstarNotificationServiceExtension. */
 function withExtensionFiles(config) {
   return withDangerousMod(config, [
     'ios',

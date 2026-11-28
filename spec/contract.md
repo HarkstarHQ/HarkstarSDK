@@ -7,7 +7,7 @@ rule is a choice rather than something the server requires, it is listed under
 
 The key words **must**, **must not**, **should** and **may** are used as in RFC 2119.
 
-The server's API reference is published at `/docs` on the dashboard host. This document does not
+The server's API reference is published at <https://harkstar.com/docs/api>. This document does not
 repeat it; it says how a library uses it.
 
 ## 1. What a library does

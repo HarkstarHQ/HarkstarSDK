@@ -39,4 +39,4 @@ the app signed by your team (`appleTeamId`); the Simulator receives real pushes 
 Mac.
 
 The iOS app's images come from its notification service extension, which the config plugin adds as
-the `HarkstarNotificationService` target.
+the `HarkstarNotificationServiceExtension` target.
