@@ -38,6 +38,9 @@ android {
         manifestPlaceholders["harkstarApiKey"] = if (fake) "pk_live_sample" else local["apiKey"] as String
         manifestPlaceholders["harkstarEndpoint"] = if (fake) "http://10.0.2.2:4747" else local["endpoint"] as String
         manifestPlaceholders["cleartext"] = fake.toString()
+        // HARKSTAR_INSTALLATION_ID=1: Firebase registers the app by its installation id, not a token
+        // (firebase-messaging 25.1 and later) — to try that mode against a real Harkstar.
+        manifestPlaceholders["installationId"] = (System.getenv("HARKSTAR_INSTALLATION_ID") == "1").toString()
     }
 
     buildTypes {

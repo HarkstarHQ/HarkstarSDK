@@ -35,6 +35,7 @@ server what it heard: every event from `harkstar-flutter`, the push token, one o
 ## Against a real Harkstar
 
 Add `apiKey` (a publishable key) and `endpoint` (your ingest address) to `harkstar.local.json`, run
-`./configure-ios.sh`, and build again. A real push on iOS needs your APNs key in the Firebase project
+`./configure-ios.sh`, and build again. `HARKSTAR_INSTALLATION_ID=1 flutter build apk` makes an Android
+build that registers with Firebase by its installation id rather than a token. A real push on iOS needs your APNs key in the Firebase project
 and the app signed by your team (`appleTeamId`); the Simulator receives real pushes on an
 Apple-silicon Mac.
