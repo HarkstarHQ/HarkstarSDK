@@ -210,7 +210,9 @@ if [ "$only" != "--ios" ]; then
   # package's receiver would show one from Firebase — is shown by the library; its tap goes to the router.
   "$adb" shell cmd statusbar collapse
   "$adb" shell am force-stop "$bundle"
-  "$adb" shell monkey -p "$bundle" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  # `--pct-syskeys 0`: images without physical keys (Android 15 and 16's) otherwise abort monkey
+  # before it launches anything ("SYS_KEYS has no physical keys"), exit 251.
+  "$adb" shell monkey --pct-syskeys 0 -p "$bundle" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   wait_for 'resource-id="showTest"'
   tap_on 'resource-id="showTest"'
   tap_notification "Test 1"
@@ -276,7 +278,7 @@ if [ "$only" != "--ios" ]; then
   # Afresh, so the test notifications are numbered from 1 again.
   sleep 3
   "$adb" shell am force-stop "$bundle"
-  "$adb" shell monkey -p "$bundle" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  "$adb" shell monkey --pct-syskeys 0 -p "$bundle" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 
   # Switched off, one arriving while the app is open is not shown.
   wait_for 'resource-id="showForeground"'

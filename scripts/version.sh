@@ -2,7 +2,7 @@
 # The libraries' version: one number for all four, released together (roadmap 17g).
 #
 #   scripts/version.sh               every place it is written, and whether they agree (exit 1 if not)
-#   scripts/version.sh set 0.2.0     writes it everywhere but flutter/CHANGELOG.md, whose entry is
+#   scripts/version.sh set 0.2.0     writes it everywhere but the two changelogs, whose entries are
 #                                    written by hand — and which the check then expects at its top
 #
 # Each place is the one its users see: the Android library's Maven version and its constant, the iOS
@@ -47,7 +47,7 @@ if n != 1: sys.exit(f"{path}: the version is not where it was")
 open(path, "w").write(done)
 PY
   done
-  echo "set to $new everywhere but flutter/CHANGELOG.md: add its entry, '## $new', at the top"
+  echo "set to $new everywhere but the two changelogs (CHANGELOG.md, flutter/CHANGELOG.md): add their entries, '## $new', at the top"
 fi
 
 versions=()
@@ -57,9 +57,11 @@ for place in "${PLACES[@]}"; do
   printf '%-14s %s\n' "$v" "$file"
   versions+=("$v")
 done
-changelog=$(sed -n 's/^## //p' flutter/CHANGELOG.md | head -1)
-printf '%-14s %s\n' "$changelog" "flutter/CHANGELOG.md (its latest entry)"
-versions+=("$changelog")
+for log in CHANGELOG.md flutter/CHANGELOG.md; do
+  changelog=$(sed -n 's/^## //p' "$log" | head -1)
+  printf '%-14s %s\n' "$changelog" "$log (its latest entry)"
+  versions+=("$changelog")
+done
 
 unique=$(printf '%s\n' "${versions[@]}" | sort -u)
 if [ "$(printf '%s\n' "$unique" | wc -l | tr -d ' ')" != 1 ]; then

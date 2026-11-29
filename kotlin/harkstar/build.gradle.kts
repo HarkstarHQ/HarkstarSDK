@@ -14,6 +14,12 @@ plugins {
 group = "com.harkstar"
 version = "0.1.0"
 
+// The `jvm` target is for the conformance scenarios only, and is never published: a release builds
+// with `-Pharkstar.release`, which leaves it out, so Maven Central gets the Android library alone and
+// no `harkstar-jvm` that server code could mistake for a server library (decided by the owner
+// 2026-11-29). Everything else — the checks, the bridges' samples — builds with it.
+val withJvm = !project.hasProperty("harkstar.release")
+
 kotlin {
     jvmToolchain(17)
     // Only what is marked public is: everything else stays free to change.
@@ -27,7 +33,7 @@ kotlin {
         freeCompilerArgs.add("-Xsuppress-version-warnings")
     }
     coreLibrariesVersion = "2.1.21"
-    jvm()
+    if (withJvm) jvm()
     android {
         namespace = "com.harkstar.sdk"
         compileSdk = 37
@@ -56,7 +62,7 @@ kotlin {
             implementation(kotlin("test"))
         }
         // The JDK's networking, files and text, which Android has too: compiled for both.
-        jvmMain { kotlin.srcDir("src/jvmSharedMain/kotlin") }
+        if (withJvm) jvmMain { kotlin.srcDir("src/jvmSharedMain/kotlin") }
         androidMain {
             kotlin.srcDir("src/jvmSharedMain/kotlin")
             dependencies {
@@ -73,7 +79,7 @@ kotlin {
 }
 
 // The conformance scenarios run against the fake server, which needs Node.
-tasks.named<Test>("jvmTest") {
+if (withJvm) tasks.named<Test>("jvmTest") {
     systemProperty("harkstar.conformance", rootProject.projectDir.resolve("../conformance").absolutePath)
     // `-Dharkstar.scenario=reset` on the command line reaches Gradle, not the test JVM: pass it on.
     System.getProperty("harkstar.scenario")?.let { systemProperty("harkstar.scenario", it) }

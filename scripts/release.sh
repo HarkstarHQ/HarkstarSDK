@@ -101,7 +101,7 @@ if [ "$mode" = publish ]; then
       if [[ "$published" == *'"published":true'* ]]; then
         echo "on Maven Central already: not uploaded again"
       else
-        (cd kotlin && ./gradlew :harkstar:publishAndReleaseToMavenCentral --no-configuration-cache)
+        (cd kotlin && ./gradlew :harkstar:publishAndReleaseToMavenCentral -Pharkstar.release --no-configuration-cache)
       fi
       # The bridges depend on it at this version: npm and pub.dev wait until apps can download it.
       pom="https://repo1.maven.org/maven2/com/harkstar/harkstar/$version/harkstar-$version.pom"
@@ -143,7 +143,10 @@ node conformance/runner/run.mjs | tail -1
 (cd flutter && flutter pub get >/dev/null && flutter test 2>&1 | tail -1)
 
 step "Android: what Maven Central would get"
-(cd kotlin && ./gradlew -q :harkstar:publishToMavenLocal)
+# As the release builds it: without the `jvm` target, so no harkstar-jvm (see build.gradle.kts).
+rm -rf ~/.m2/repository/com/harkstar/harkstar-jvm
+(cd kotlin && ./gradlew -q :harkstar:publishToMavenLocal -Pharkstar.release)
+[ -d ~/.m2/repository/com/harkstar/harkstar-jvm ] && { echo "harkstar-jvm would be published"; exit 1; }
 echo "built and checked locally, unsigned: $(ls ~/.m2/repository/com/harkstar/harkstar/"$version"/ | tr '\n' ' ')"
 
 step "React Native: what npm would get ($npm_tag)"

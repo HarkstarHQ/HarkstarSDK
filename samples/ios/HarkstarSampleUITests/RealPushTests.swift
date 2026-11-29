@@ -55,6 +55,70 @@ final class RealPushTests: XCTestCase {
         snap("opened")
     }
 
+    /// The whole loop a customer's app goes through, against a real Harkstar (run by hand, as above,
+    /// with `TEST_RUNNER_HARKSTAR_FULL_LOOP=1`): sign in as alice and buy; wait for a campaign whose
+    /// title contains `HARKSTAR_PUSH_TITLE`, sent to alice meanwhile; tap it, buy again — the open and
+    /// the purchase then show on the campaign's results screen — and sign out. Then run
+    /// `testSignedOutReceivesNothing` and send alice the campaign again.
+    func testFullLoopSignedInAsAlice() throws {
+        let environment = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(environment["HARKSTAR_FULL_LOOP"] == "1", "the full loop is run by hand")
+        let title = environment["HARKSTAR_PUSH_TITLE"] ?? "iOS real push"
+
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["askPermission"].tap()
+        let allow = springboard.alerts.buttons["Allow"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        app.buttons["signIn"].tap()
+        app.buttons["buy"].tap()
+        app.buttons["Send now"].tap()
+        sleep(5)
+        XCUIDevice.shared.press(.home)
+        print("HARKSTAR-LOOP: signed in as alice; send the campaign now")
+
+        let banner = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", title))
+            .firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 900), "no notification titled \(title) arrived")
+        print("HARKSTAR-LOOP: the notification arrived")
+        sleep(1)
+        snap("banner")
+        banner.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "the tap did not open the app")
+        snap("opened")
+        sleep(2)
+
+        app.buttons["buy"].tap()
+        app.buttons["Send now"].tap()
+        sleep(5)
+        app.buttons["signOut"].tap()
+        app.buttons["Send now"].tap()
+        sleep(5)
+        print("HARKSTAR-LOOP: bought after the open, and signed out")
+    }
+
+    /// The second half of the loop: signed out, the phone no longer receives alice's campaigns. Waits
+    /// `HARKSTAR_QUIET_SECONDS` (180 unless set) and fails if one titled `HARKSTAR_PUSH_TITLE` arrives.
+    func testSignedOutReceivesNothing() throws {
+        let environment = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(environment["HARKSTAR_FULL_LOOP"] == "1", "the full loop is run by hand")
+        let title = environment["HARKSTAR_PUSH_TITLE"] ?? "iOS real push"
+        let quiet = TimeInterval(environment["HARKSTAR_QUIET_SECONDS"] ?? "") ?? 180
+
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Signed out"].waitForExistence(timeout: 5), "not signed out")
+        XCUIDevice.shared.press(.home)
+        print("HARKSTAR-LOOP: signed out; send alice the campaign again now")
+
+        let banner = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", title))
+            .firstMatch
+        XCTAssertFalse(banner.waitForExistence(timeout: quiet), "alice's campaign reached a signed-out phone")
+        print("HARKSTAR-LOOP: nothing arrived")
+    }
+
     private func snap(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
