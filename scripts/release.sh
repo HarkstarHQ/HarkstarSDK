@@ -27,7 +27,7 @@
 # every check CI will run before pushing it; CI's own run guards the registries.
 #
 # Before a release: `scripts/version.sh set X.Y.Z`, the changelog's entry, a commit, pushed. After it:
-# the site's guides, from the server's repository — `node web/scripts/sync-sdk-guides.mjs --ref vX.Y.Z`.
+# the version the site's guides name, in the server's repository. The whole procedure: RELEASING.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -186,6 +186,6 @@ case "$mode" in
 esac
 
 step "Then"
-echo "the site's guides, from the server's repository: node web/scripts/sync-sdk-guides.mjs --ref $tag"
+echo "approve the release on GitHub, check each registry, then update the version the site's guides name: RELEASING.md, steps 5–7"
 [ "$mode" = dry ] && echo "a dry run: nothing was published"
 exit 0

@@ -35,7 +35,8 @@ Node 20 or later for the conformance tools; JDK 17 for the Kotlin library.
 
 All libraries release together, at one version number. The Swift package's manifest lives at the
 repository root, which is where Swift Package Manager looks for it — an app adds it as
-`https://github.com/HarkstarHQ/HarkstarSDK`.
+`https://github.com/HarkstarHQ/HarkstarSDK`. How to release, and what to do when a release fails:
+[`RELEASING.md`](RELEASING.md).
 
 ## License
 
