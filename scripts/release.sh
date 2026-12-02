@@ -166,6 +166,9 @@ grep -E "Total compressed archive size|Package has" /tmp/harkstar-pub-dry-run.lo
 # 65 is pub's warnings: with --allow-dirty, the changes it was allowed; otherwise a failure.
 if [ "$status" != 0 ] && { [ "$allow_dirty" = false ] || ! grep -q "modified in git" /tmp/harkstar-pub-dry-run.log; }; then
   tail -20 /tmp/harkstar-pub-dry-run.log
+  # What changed, so a tool that rewrote a file says which, and how.
+  git status --short
+  git diff | head -60
   exit 1
 fi
 
