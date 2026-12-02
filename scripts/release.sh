@@ -16,9 +16,12 @@
 #                                          this version already, so re-running a release finishes one
 #                                          that stopped part-way (.github/workflows/release.yml)
 #
-# pub.dev publishes from GitHub Actions only for a run a pushed tag started, and only a package that
-# exists: the tag comes first, and harkstar_flutter's first version is published by hand
-# (`flutter pub publish` after `dart pub login`), as may @harkstar/react-native's be.
+# npm and pub.dev publish from GitHub Actions with no token, trusting this repository's workflow, and
+# only for a package that exists: the tag comes first, then — once Maven Central serves the Android
+# library — the two first versions by hand, from the tag, before their jobs are approved (which then
+# find the version there, and skip):
+#   scripts/sync-react-native.sh && (cd react-native && npm login && npm publish --access public)
+#   scripts/sync-flutter.sh && (cd flutter && dart pub login && flutter pub publish)
 #
 # The tag is public as soon as it is pushed — the Swift package is released by it — so `--tag` runs
 # every check CI will run before pushing it; CI's own run guards the registries.

@@ -6,15 +6,18 @@ name: Release
 # package is released by the tag itself. A registry that has the version already is skipped, so a
 # release that stopped part-way is finished by running the failed jobs again.
 #
-# pub.dev publishes from GitHub Actions only for a run a pushed tag started, and only for a package
-# that exists: harkstar_flutter's first version is published by hand (scripts/release.sh says how).
+# npm and pub.dev publish from GitHub Actions with no stored token — each registry trusts this
+# repository's workflow (OpenID Connect: npm's trusted publishing, pub.dev's automated publishing) —
+# and only for a package that exists: @harkstar/react-native's and harkstar_flutter's first versions
+# are published by hand (scripts/release.sh says how), then each package is set to trust this file.
 #
 # Set up by the owner (Settings → Environments → `release`, with required reviewers and only tags
 # `v*` allowed to deploy; its secrets):
 #   MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD   a Central Portal user token (com.harkstar)
 #   SIGNING_KEY, SIGNING_KEY_PASSWORD                the PGP key Maven Central checks, ASCII-armoured
-#   NPM_TOKEN                                        a granular npm token for @harkstar — they expire
-#                                                    within 90 days: made shortly before a release
+# npm: on the package's settings page, a trusted publisher — GitHub Actions, HarkstarHQ/HarkstarSDK,
+# workflow `release.yml`, environment `release` — and then "disallow tokens" (2026-12-02: npm
+# discourages long-lived publish tokens in CI, and a granular one had to bypass two-factor).
 # pub.dev: on the package's admin page, automated publishing from GitHub Actions for this repository,
 # tag pattern v{{version}}, environment `release`.
 on:
@@ -72,6 +75,9 @@ jobs:
     runs-on: macos-26
     environment: release
     timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # npm's trusted publishing; it also signs the package's provenance
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,9 +86,9 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later; Node 22 ships 10.
+      - run: npm install -g npm@^11.5.1
       - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: scripts/release.sh --publish npm
 
   pub:
