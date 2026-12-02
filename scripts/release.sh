@@ -142,7 +142,8 @@ scripts/sync-flutter.sh
 
 step "Tests"
 node conformance/runner/run.mjs | tail -1
-(cd react-native && npm test 2>&1 | grep -E "^ℹ (pass|fail)")
+# Node 22 reports as TAP ("# pass 28") when not in a terminal, as on CI; later Node as "ℹ pass 28".
+(cd react-native && npm test 2>&1 | grep -E "^(ℹ|#) (pass|fail)")
 (cd flutter && flutter pub get >/dev/null && flutter test 2>&1 | tail -1)
 
 step "Android: what Maven Central would get"
@@ -171,7 +172,9 @@ fi
 step "iOS: the Swift package, by its tag"
 case "$mode" in
   tag)
-    git tag -a "$tag" -m "Harkstar $version: Android, iOS, React Native and Flutter"
+    # Signed, with the key git signs commits with (user.signingkey): GitHub shows an unsigned tag as
+    # Unverified (2026-12-02).
+    git tag -s "$tag" -m "Harkstar $version: Android, iOS, React Native and Flutter"
     git push origin "$tag"
     echo "tagged and pushed $tag: the release workflow publishes the rest"
     ;;
