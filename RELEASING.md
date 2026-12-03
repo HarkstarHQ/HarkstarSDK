@@ -21,6 +21,13 @@ Then:
 
 1. Add a `## 0.1.1` entry at the top of [`CHANGELOG.md`](CHANGELOG.md) and of
    [`flutter/CHANGELOG.md`](flutter/CHANGELOG.md). `scripts/version.sh` checks both are there.
+   If the release changes a library's public API — a new call, a renamed parameter, a new default —
+   update that platform's **Library reference** page in the Harkstar repository
+   (`web/src/site/docs/content/<platform>/reference.md`), then check every public name is on it,
+   from the Harkstar repository's `web/` with this one checked out beside it:
+   ```sh
+   npm run check:reference
+   ```
 2. Commit, and push `main`.
 3. Run the dry run. It runs every check and every registry's own dry run, and uploads nothing:
    ```sh
