@@ -43,6 +43,20 @@ void main() {
       expect(calls[7].arguments, {'show': false});
     });
 
+    test("anonymousId is the native library's answer, and null when it fails", () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('harkstar_flutter'),
+        (call) async => call.method == 'anonymousId' ? 'anon-123' : null,
+      );
+      expect(await Harkstar.anonymousId(), 'anon-123');
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('harkstar_flutter'),
+        (call) async => throw PlatformException(code: 'boom'),
+      );
+      expect(await Harkstar.anonymousId(), isNull);
+    });
+
     test('a call that fails natively does not throw at the caller', () async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('harkstar_flutter'),

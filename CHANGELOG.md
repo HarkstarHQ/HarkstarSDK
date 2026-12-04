@@ -5,6 +5,17 @@ Maven Central), iOS (this repository, through Swift Package Manager), React Nati
 (`@harkstar/react-native` on npm) and Flutter (`harkstar_flutter` on pub.dev, whose own changelog is
 [`flutter/CHANGELOG.md`](flutter/CHANGELOG.md)). Guides: https://harkstar.com/docs.
 
+## 0.2.0
+
+- **`anonymousId`**, on every platform: this install's anonymous id, for your server to address an
+  install nobody has signed in on — a guest. With it, your server can mute a guest's notification
+  categories, send to one guest, and export or erase what a guest did. Asked in order with every
+  other call, so right after `reset()` it is the new id. Android: `Harkstar.anonymousId { id -> }`
+  (`AnonymousIdCallback` from Java). iOS: `await Harkstar.anonymousId()`, or
+  `anonymousIdWithCompletion:` from Objective-C. React Native: `await Harkstar.anonymousId()`.
+  Flutter: `await Harkstar.anonymousId()`. Campaigns reach guests without it: see
+  https://harkstar.com/docs/concepts/push#guests.
+
 ## 0.1.0
 
 The first release.

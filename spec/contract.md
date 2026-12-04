@@ -73,6 +73,7 @@ Names follow each platform's conventions; the behaviour is the same everywhere.
 | `optOut()` / `optIn()` | Stops and resumes all sending, for consent — but for the one message a `reset()` while opted out sends to unlink the device. See §10. |
 | `onDeeplink` | A handler the app may set, given a tapped notification's deeplink to route itself. See §8. |
 | `showForegroundNotifications` | Whether a notification arriving while the app is open is shown; on by default, settable at any time. See §8. |
+| `anonymousId` | Gives the app this install's anonymous id, asynchronously: a callback, a promise or a future, as the platform does. See §7. |
 
 There is **no `alias`**. An alias can merge two people, so the server accepts it only from a secret
 key — from the app's backend, never from the app.
@@ -247,6 +248,18 @@ A new session also starts on first launch and on `reset()`. Its id is a new UUID
 ## 7. Identity
 
 - **`anonymous_id`** is made on first launch and stored. It changes only on `reset()`.
+- **`anonymousId`** hands the app the id, so its server can address the install while nobody is
+  signed in on it — a guest, to the server: mute a guest's categories, send to one, export or erase
+  what they did. It is asked **in order with every other call**: the answer is the id as it is once
+  the calls made before it have been applied, so asking right after `reset()` gives the new id, and
+  asking before the library has started waits for it, as every call does. It is never `null` while
+  the library runs — an opted-out install still has its id — and is delivered on the main thread.
+  It is `null` where the library will not run: a secondary process on Android, a start that failed,
+  or a call dropped because too many were waiting for `initialize`. Otherwise it waits as every call
+  does — for `initialize`, and on iOS for the first unlock after a restart, while the store is
+  locked — and is then answered. It is not sent anywhere: the app passes it to its own server, which
+  uses it only while nobody is signed in on the install; once someone has, the server names them by
+  `user_id`, and Harkstar refuses the install's id (`409 install_signed_in`).
 - **`identify(userId, traits?, userHash?)`** stores the user id and sends an `identify` event with
   the traits, the device's context and its push token if it has one. From then on **every** event
   carries `user_id` — and `user_hash`, if there is one — until `reset()`.

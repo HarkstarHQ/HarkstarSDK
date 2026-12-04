@@ -25,6 +25,7 @@ import java.util.UUID
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -181,6 +182,25 @@ class EngineTest {
         assertEquals("alice", byName["alice_event"]!!.user)
         assertNull(byName["after_reset"]!!.user)
         assertEquals("bob", byName["bob_purchase"]!!.user)
+    }
+
+    /** Contract §7: `anonymousId` answers in call order — after a `reset()` before it, the new id. */
+    @Test
+    fun theAnonymousIdIsAskedInOrder() = runBlocking {
+        val e = engine(SlowServer(0))
+        val (queue, _) = calls(null)
+        val answers = mutableListOf<String>()
+        queue.submit { answers += it.anonymousId() }
+        queue.submit { it.identify("alice") }
+        queue.submit { answers += it.anonymousId() }
+        queue.submit { it.reset() }
+        queue.submit { answers += it.anonymousId() }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        scope.launch { queue.run(e) }
+        withTimeout(10_000) { while (answers.size < 3) delay(20) }
+        // Signing in keeps the install's id; signing out makes a new one.
+        assertEquals(answers[0], answers[1])
+        assertNotEquals(answers[1], answers[2])
     }
 
     @Test

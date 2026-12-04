@@ -29,6 +29,8 @@ export interface Spec extends TurboModule {
   takeDeeplinks(): string[];
   readonly onDeeplink: CodegenTypes.EventEmitter<string>;
   libraryVersion(): string;
+  /** This install's anonymous id, in call order; null only where the native library does not run. */
+  anonymousId(): Promise<string | null>;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>('Harkstar');

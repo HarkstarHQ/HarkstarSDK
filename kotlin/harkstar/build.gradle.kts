@@ -12,7 +12,7 @@ plugins {
 }
 
 group = "com.harkstar"
-version = "0.1.0"
+version = "0.2.0"
 
 // The `jvm` target is for the conformance scenarios only, and is never published: a release builds
 // with `-Pharkstar.release`, which leaves it out, so Maven Central gets the Android library alone and

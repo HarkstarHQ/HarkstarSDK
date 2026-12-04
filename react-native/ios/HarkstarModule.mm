@@ -173,6 +173,12 @@ RCT_EXPORT_MODULE(Harkstar)
 
 - (NSString *)libraryVersion { return HARKSTAR_REACT_NATIVE_VERSION; }
 
+- (void)anonymousId:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  // `nil` when the library is not running: resolved as JavaScript's null, never left pending.
+  [Harkstar anonymousIdWithCompletion:^(NSString * _Nullable anonymousId) { resolve(anonymousId); }];
+}
+
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
     (const facebook::react::ObjCTurboModule::InitParams &)params
 {

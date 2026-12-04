@@ -1,6 +1,7 @@
 package com.harkstar.reactnative
 
 import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
@@ -60,6 +61,8 @@ internal class HarkstarModule(context: ReactApplicationContext) : NativeHarkstar
     override fun takeDeeplinks(): WritableArray = Arguments.fromList(Deeplinks.take(this))
 
     override fun libraryVersion(): String = BuildConfig.HARKSTAR_REACT_NATIVE_VERSION
+
+    override fun anonymousId(promise: Promise) = Harkstar.anonymousId { promise.resolve(it) }
 
     fun deliver(url: String) = emitOnDeeplink(url)
 

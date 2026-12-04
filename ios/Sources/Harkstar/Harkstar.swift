@@ -38,7 +38,7 @@ import HarkstarCore
 @objc(Harkstar)
 public final class Harkstar: NSObject {
     /// `libraryVersion` in Objective-C: `version` is NSObject's own.
-    @objc(libraryVersion) public static let version = "0.1.0"
+    @objc(libraryVersion) public static let version = "0.2.0"
 
     static let runtime = Runtime()
 
@@ -175,6 +175,30 @@ public final class Harkstar: NSObject {
         runtime.submit { _ in true }
     }
 
+    /// This install's anonymous id, given to `completion` on the main thread — for your server to
+    /// address the install while nobody is signed in on it, a guest: mute its categories, send to it,
+    /// export or erase what it did. Asked in order with every other call, so right after `reset()` it
+    /// is the new id, and before `initialize` it waits for it. `nil` when the library is not running:
+    /// its start failed, or the call was dropped because too many were waiting for `initialize`.
+    /// Nothing is sent: pass it to your own server.
+    @objc(anonymousIdWithCompletion:)
+    public static func anonymousId(_ completion: @escaping @MainActor @Sendable (String?) -> Void) {
+        let answer: @Sendable (String?) -> Void = { id in
+            DispatchQueue.main.async { MainActor.assumeIsolated { completion(id) } }
+        }
+        runtime.submit({ engine in
+            answer(engine.anonymousId)
+            return false
+        }, onDrop: { answer(nil) })
+    }
+
+    /// This install's anonymous id — `anonymousId(_:)`, awaited.
+    public static func anonymousId() async -> String? {
+        await withCheckedContinuation { continuation in
+            anonymousId { continuation.resume(returning: $0) }
+        }
+    }
+
     /// Stops all sending and discards what is queued, remembered across launches — for consent. To send
     /// nothing before the person has chosen, start with `startOptedOut` rather than calling this. One
     /// exception: a `reset()` while opted out sends one message carrying only the push token, so the
@@ -268,7 +292,11 @@ final class Runtime: @unchecked Sendable {
 
     // On `queue`.
     private var engine: Engine?
-    private var waiting: [@Sendable (Engine) -> Bool] = []
+    private var waiting: [(call: @Sendable (Engine) -> Bool, onDrop: (@Sendable () -> Void)?)] = []
+    /// The last start failed. A becoming-active retries it (`retryStart`), so calls stay queued for
+    /// it as before — but one with a caller waiting on an answer (`onDrop`) is answered instead, at
+    /// once: a retry may never succeed (review, 2026-12-04).
+    private var failed = false
     private var warnedWaiting = false
     private var ticker: DispatchSourceTimer?
     /// On `queue`: no flush starts until launch has finished — the turn of the main run loop after
@@ -412,6 +440,7 @@ final class Runtime: @unchecked Sendable {
                 log: log
             )
             self.engine = engine
+            failed = false
             var flush = engine.start(inBackground: inBackground)
             // Calls made before starting, in the order made, ahead of every call after — and all of
             // them applied before anything is flushed, so an `optOut()` that was waiting stops the
@@ -419,13 +448,18 @@ final class Runtime: @unchecked Sendable {
             // already released).
             let pending = waiting
             waiting = []
-            for call in pending where call(engine) { flush = true }
+            for item in pending where item.call(engine) { flush = true }
             flushIf(flush, engine)
             startTicker(engine)
         } catch is StorageUnavailable {
             DispatchQueue.main.async { MainActor.assumeIsolated { self.storeLocked() } }
         } catch {
             log.warn("could not start: \(error)")
+            // Those with a caller waiting on an answer are told now; the rest wait for a retry.
+            failed = true
+            let answered = waiting.filter { $0.onDrop != nil }
+            waiting.removeAll { $0.onDrop != nil }
+            for item in answered { item.onDrop?() }
         }
     }
 
@@ -498,18 +532,25 @@ final class Runtime: @unchecked Sendable {
 
     /// Runs `call` against the engine, on the queue, in the order calls were made; then flushes if it
     /// asks. Before `initialize`, it waits.
-    func submit(_ call: @escaping @Sendable (Engine) -> Bool) {
-        queue.async { self.run(call) }
+    /// `onDrop` runs instead if the call never will: dropped because too many are waiting for
+    /// `initialize`, or because the start failed.
+    func submit(_ call: @escaping @Sendable (Engine) -> Bool, onDrop: (@Sendable () -> Void)? = nil) {
+        queue.async { self.run(call, onDrop) }
     }
 
     /// On `queue`.
-    private func run(_ call: @escaping @Sendable (Engine) -> Bool) {
+    private func run(_ call: @escaping @Sendable (Engine) -> Bool, _ onDrop: (@Sendable () -> Void)? = nil) {
         guard let engine else {
-            if waiting.count < Self.maxWaiting {
-                waiting.append(call)
-            } else if !warnedWaiting {
-                warnedWaiting = true
-                log.warn("calls are being dropped: \(Self.maxWaiting) are waiting for Harkstar.initialize")
+            if failed, let onDrop {
+                onDrop()
+            } else if waiting.count < Self.maxWaiting {
+                waiting.append((call, onDrop))
+            } else {
+                onDrop?()
+                if !warnedWaiting {
+                    warnedWaiting = true
+                    log.warn("calls are being dropped: \(Self.maxWaiting) are waiting for Harkstar.initialize")
+                }
             }
             return
         }

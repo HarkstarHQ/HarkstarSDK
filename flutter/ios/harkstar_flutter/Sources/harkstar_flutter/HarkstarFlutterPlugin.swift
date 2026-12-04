@@ -6,7 +6,7 @@ import harkstar_flutter_launch
 
 /// This package's version: what events report as `context.library`'s. The same as pubspec.yaml's,
 /// which the package's tests check.
-let harkstarFlutterVersion = "0.1.0"
+let harkstarFlutterVersion = "0.2.0"
 
 /// The Dart package's calls, on the iOS library — started as launch finished, before Flutter
 /// registered this plugin. One registration per Flutter engine; the library is one for all of them.
@@ -109,6 +109,11 @@ public final class HarkstarFlutterPlugin: NSObject, FlutterPlugin, FlutterStream
             Harkstar.identify(userId, traits: values("traits"), userHash: string("userHash"))
         case "reset": Harkstar.reset()
         case "flush": Harkstar.flush()
+        case "anonymousId":
+            // Answered when the library has it — in order with the calls before it — on the main
+            // thread, where Flutter's reply belongs; `nil` if the library is not running.
+            let reply = Reply(result)
+            return Harkstar.anonymousId { reply.result($0) }
         case "optOut": Harkstar.optOut()
         case "optIn": Harkstar.optIn()
         case "setPushToken":
@@ -123,6 +128,13 @@ public final class HarkstarFlutterPlugin: NSObject, FlutterPlugin, FlutterStream
             return result(FlutterMethodNotImplemented)
         }
         result(nil)
+    }
+
+    /// Flutter's reply, carried into the library's main-thread completion: it is called there and
+    /// nowhere else, once.
+    private final class Reply: @unchecked Sendable {
+        let result: FlutterResult
+        init(_ result: @escaping FlutterResult) { self.result = result }
     }
 
     public func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {

@@ -1,6 +1,6 @@
 {
   "name": "@harkstar/react-native",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Harkstar for React Native: events, identity and push, over the Android and iOS libraries.",
   "license": "MIT",
   "homepage": "https://harkstar.com",

@@ -75,6 +75,8 @@ class HarkstarFlutterPlugin :
             )
             "reset" -> Harkstar.reset()
             "flush" -> Harkstar.flush()
+            // Answered when the library has it — in order with the calls before it.
+            "anonymousId" -> return Harkstar.anonymousId { result.success(it) }
             "optOut" -> Harkstar.optOut()
             "optIn" -> Harkstar.optIn()
             "setPushToken" -> Harkstar.setPushToken(call.string("token") ?: return result.missing("token"))

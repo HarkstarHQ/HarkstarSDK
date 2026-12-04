@@ -25,7 +25,7 @@ import 'src/values.dart';
 /// Harkstar's calls. Each returns at once; the native library queues, batches and sends.
 abstract final class Harkstar {
   /// This package's version — what its events report in `context.library`.
-  static const String version = '0.1.0';
+  static const String version = '0.2.0';
 
   static const MethodChannel _channel = MethodChannel('harkstar_flutter');
   static const EventChannel _deeplinks = EventChannel('harkstar_flutter/deeplinks');
@@ -49,6 +49,20 @@ abstract final class Harkstar {
 
   /// Sends what is queued now.
   static void flush() => _call('flush');
+
+  /// This install's anonymous id — for your server to address the install while nobody is signed in
+  /// on it, a guest: mute its categories, send to it, export or erase what it did. Asked in order with
+  /// every other call, so right after [reset] it is the new id. `null` only if the native library is
+  /// not running. Nothing is sent: pass it to your own server.
+  static Future<String?> anonymousId() async {
+    _wire();
+    try {
+      return await _channel.invokeMethod<String>('anonymousId');
+    } catch (error) {
+      debugPrint('[Harkstar] anonymousId failed: $error');
+      return null;
+    }
+  }
 
   /// Stops recording and sending, and drops what is queued — for a person who said no. Remembered
   /// across launches. The native library starts before any Dart runs, so to send nothing before the

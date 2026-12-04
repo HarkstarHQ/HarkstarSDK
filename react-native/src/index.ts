@@ -56,6 +56,16 @@ export const Harkstar = {
   },
 
   /**
+   * This install's anonymous id — for your server to address the install while nobody is signed in
+   * on it, a guest: mute its categories, send to it, export or erase what it did. Asked in order with
+   * every other call, so right after `reset()` it is the new id. Nothing is sent: pass it to your own
+   * server.
+   */
+  anonymousId(): Promise<string | null> {
+    return Native.anonymousId();
+  },
+
+  /**
    * Stops collecting and sending, and remembers that across launches. The native library starts
    * before JavaScript runs, so to send nothing before the person has chosen, set the config plugin's
    * `startOptedOut` instead. One exception: a `reset()` while opted out sends one message carrying

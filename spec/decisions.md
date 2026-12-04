@@ -299,3 +299,13 @@ real tap. A launch was already checked the same way from Android 14 (`launchedFr
 counted, not dropped — losing every such app's real taps would be worse than an inflated count, and
 nothing is sent or leaked by one. Its guide says how to be checked: `handleNewIntent` from
 `onNewIntent`.
+
+## `anonymousId` is asynchronous
+
+The anonymous id lives in the library's store, which is read off the main thread when the library
+starts, and it changes at `reset()`, which is applied in order with every other call. A synchronous
+property could answer before the store is read, or answer the old id just after a `reset()` the app
+has already made. Asking in order, like every other call, cannot. The cost is a callback, a promise
+or a future where an app might have wanted a plain value; apps ask for it once per sign-in or
+sign-out, to send it to their own server, never in a hot path (added for 0.2.0, with guest campaigns
+on the server: ADR-0039 in the Harkstar repository).

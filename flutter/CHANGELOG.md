@@ -1,3 +1,9 @@
+## 0.2.0
+
+- `Harkstar.anonymousId()`: this install's anonymous id, for your server to address an install
+  nobody has signed in on — a guest: mute its categories, send to it, export or erase what it did.
+  Asked in order with every other call, so right after `reset()` it is the new id.
+
 ## 0.1.0
 
 - First release: events, identity, push notifications and their opens, over the native Android and

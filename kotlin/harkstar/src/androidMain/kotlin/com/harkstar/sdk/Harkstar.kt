@@ -38,6 +38,15 @@ import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 
+/** Receives [Harkstar.anonymousId]'s answer, on the main thread. */
+public fun interface AnonymousIdCallback {
+    /**
+     * This install's anonymous id; `null` when the library is not running — a process it does not
+     * run in, a start that failed, or a call dropped because too many were waiting for [Harkstar.initialize].
+     */
+    public fun onAnonymousId(anonymousId: String?)
+}
+
 /** Where a tapped notification's deeplink goes, when the app handles it itself. */
 public fun interface DeeplinkHandler {
     public fun open(link: Uri)
@@ -63,7 +72,7 @@ public fun interface DeeplinkHandler {
  * background queue, in call order — the order [Engine] requires.
  */
 public object Harkstar {
-    public const val VERSION: String = "0.1.0"
+    public const val VERSION: String = "0.2.0"
 
     // Harkstar's ingest address; an app can set another with `endpoint` — a self-hosted or staging server.
     private const val DEFAULT_ENDPOINT = "https://ingest.harkstar.com"
@@ -173,6 +182,8 @@ public object Harkstar {
         // Application.onCreate runs in every process of an app: one engine per store, in the main one.
         if (!isMainProcess(application)) {
             inactive = true
+            // Asked before this, they were queued for an engine this process will never have.
+            answerWaiting()
             return
         }
         if (!initialized.compareAndSet(false, true)) return
@@ -212,6 +223,8 @@ public object Harkstar {
             } catch (e: Throwable) {
                 inactive = true
                 calls.close()
+                // The calls just discarded included any waiting for the anonymous id.
+                answerWaiting()
                 warn("could not start, so nothing will be sent: $e")
                 return@launch
             }
@@ -236,7 +249,9 @@ public object Harkstar {
                     // comes back, as on iOS (second review, 2026-11-28).
                     if (!registrationSettled && registersByInstallationId()) registerByInstallationId()
                 }
-                override fun onStop(owner: LifecycleOwner) = submit { background() }
+                override fun onStop(owner: LifecycleOwner) {
+                    submit { background() }
+                }
             })
         }
         fetchPushToken()
@@ -377,6 +392,46 @@ public object Harkstar {
     }
 
     /**
+     * This install's anonymous id, given to [callback] on the main thread — for the app's server to
+     * address the install while nobody is signed in on it, a guest: mute its categories, send to it,
+     * export or erase what it did. Asked in order with every other call, so right after [reset] it is
+     * the new id, and before [initialize] it waits for it. `null` when the library is not running: a
+     * process it does not run in, a start that failed, or a call dropped because too many were
+     * waiting for [initialize]. Nothing is sent: pass it to your own server.
+     */
+    @JvmStatic
+    public fun anonymousId(callback: AnonymousIdCallback) {
+        val waiter = IdWaiter(callback)
+        if (inactive) return waiter.answer(null)
+        idWaiters.add(waiter)
+        val queued = submit { waiter.answer(this.anonymousId()) }
+        // Dropped — too many calls waiting for `initialize` — or the library stopped meanwhile: it
+        // is answered `null` rather than never (review, 2026-12-04).
+        if (!queued || inactive) waiter.answer(null)
+    }
+
+    /**
+     * One `anonymousId` call, answered exactly once, always posted to the main thread — by the
+     * engine, or `null` by whatever stops it from ever running.
+     */
+    private class IdWaiter(private val callback: AnonymousIdCallback) {
+        private val answered = AtomicBoolean(false)
+
+        fun answer(id: String?) {
+            if (!answered.compareAndSet(false, true)) return
+            idWaiters.remove(this)
+            Handler(Looper.getMainLooper()).post { callback.onAnonymousId(id) }
+        }
+    }
+
+    private val idWaiters = java.util.concurrent.ConcurrentLinkedQueue<IdWaiter>()
+
+    /** Answers `null` to every `anonymousId` still waiting: the library will not run them. */
+    private fun answerWaiting() {
+        generateSequence { idWaiters.poll() }.toList().forEach { it.answer(null) }
+    }
+
+    /**
      * Stops all sending and discards what is queued, until [optIn]. Remembered across launches. To
      * send nothing before the person has chosen, start with `startOptedOut` rather than calling this
      * after [initialize]. One exception: a [reset] while opted out sends one message carrying only the
@@ -410,12 +465,15 @@ public object Harkstar {
     }
 
     /** Takes the time now, on the caller's thread; queues [block] to run in call order. */
-    private fun submit(block: suspend Engine.(at: Long) -> Unit) {
-        if (inactive) return
+    /** Whether the call was queued. */
+    private fun submit(block: suspend Engine.(at: Long) -> Unit): Boolean {
+        if (inactive) return false
         val at = System.currentTimeMillis()
-        if (!calls.submit { it.block(at) } && !inactive) {
+        val queued = calls.submit { it.block(at) }
+        if (!queued && !inactive) {
             warn("too many calls waiting — has Harkstar.initialize been called? A call was dropped")
         }
+        return queued
     }
 
     private suspend fun guarded(block: suspend () -> Unit) {

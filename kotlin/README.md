@@ -16,7 +16,7 @@ From Maven Central, in your app module's `build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation("com.harkstar:harkstar:0.1.0")
+    implementation("com.harkstar:harkstar:0.2.0")
 }
 ```
 

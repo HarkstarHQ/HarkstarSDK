@@ -479,6 +479,10 @@ internal class Engine(
         if (resumed) flush()
     }
 
+    /**
+     * This install's anonymous id, as it is now — asked in call order, so after a [reset] queued
+     * before it, the new one (contract §7, `anonymousId`).
+     */
     suspend fun anonymousId(): String = stateLock.withLock { state.anonymousId }
 
     suspend fun userId(): String? = stateLock.withLock { state.userId }
